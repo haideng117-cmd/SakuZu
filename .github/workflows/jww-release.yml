@@ -1,0 +1,156 @@
+name: JWW Release (Windows & macOS)
+
+on:
+  push:
+    tags:
+      - "jww-*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag name (e.g. jww-v0.21.0.1)"
+        type: string
+        required: true
+        default: "jww-v0.21.0.1"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.optional }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: windows-x86_64
+            os: windows-latest
+            asset: cadcraft-jww-windows-x86_64.zip
+            kind: windows
+            optional: false
+          - label: macos-arm64
+            os: macos-latest
+            asset: cadcraft-jww-macos-arm64.zip
+            kind: macos
+            optional: false
+          - label: macos-x86_64
+            os: macos-15-intel
+            asset: cadcraft-jww-macos-x86_64.zip
+            kind: macos
+            optional: true
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust 1.95.0
+        uses: dtolnay/rust-toolchain@1.95.0
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build Windows binaries
+        if: matrix.kind == 'windows'
+        shell: pwsh
+        run: |
+          cargo build --release --bin cadcraft --bin cadcraft-cli
+          New-Item -ItemType Directory -Force -Path dist, staging | Out-Null
+          Copy-Item target/release/cadcraft.exe staging/
+          Copy-Item target/release/cadcraft-cli.exe staging/
+          Compress-Archive -Path staging/* -DestinationPath "dist/${{ matrix.asset }}" -Force
+
+      - name: Build macOS app bundle and CLI
+        if: matrix.kind == 'macos'
+        shell: bash
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+        run: |
+          set -euo pipefail
+          cargo build --release --bin cadcraft --bin cadcraft-cli
+
+          TAG_NAME="${GITHUB_REF_NAME}"
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            TAG_NAME="${{ inputs.tag }}"
+          fi
+          SHORT_VER="$(grep -m1 '^version' Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/')"
+          SHORT_SHA="${GITHUB_SHA:0:8}"
+
+          mkdir -p dist staging/CADCraft.app/Contents/MacOS staging/CADCraft.app/Contents/Resources
+          cp target/release/cadcraft staging/CADCraft.app/Contents/MacOS/CADCraft
+          cp target/release/cadcraft-cli staging/CADCraft.app/Contents/MacOS/cadcraft-cli
+          cp assets/app-icon/cadcraft.icns staging/CADCraft.app/Contents/Resources/CADCraft.icns
+
+          sed -e "s/@VERSION@/${TAG_NAME}/g" \
+              -e "s/@SHORT_VERSION@/${SHORT_VER}/g" \
+              -e "s/@BUILD_SHA@/${SHORT_SHA}/g" \
+              packaging/macos/Info.plist.in > staging/CADCraft.app/Contents/Info.plist
+
+          chmod +x staging/CADCraft.app/Contents/MacOS/CADCraft staging/CADCraft.app/Contents/MacOS/cadcraft-cli
+          codesign --force --deep --sign - staging/CADCraft.app
+
+          cp target/release/cadcraft-cli staging/cadcraft-cli
+          chmod +x staging/cadcraft-cli
+          codesign --force --sign - staging/cadcraft-cli
+
+          ditto -c -k --sequesterRsrc staging "dist/${{ matrix.asset }}"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-${{ matrix.label }}
+          path: dist/${{ matrix.asset }}
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download built archives
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+
+      - name: Verify at least one archive exists
+        shell: bash
+        run: |
+          set -euo pipefail
+          ls -lh release-assets/*/*.zip
+
+      - name: Create or update GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG_NAME="${GITHUB_REF_NAME}"
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            TAG_NAME="${{ inputs.tag }}"
+          fi
+
+          cat <<'EOF' > release_notes.md
+          CADCraft の JWW（Jw_cad）読込・書出対応フォーク（文字サイズ em↔cap_height 換算修正込み）のビルド済みバイナリです。
+
+          ## 含まれるファイル
+          - **Windows (x64)**: `cadcraft-jww-windows-x86_64.zip`（`cadcraft.exe` / `cadcraft-cli.exe`）
+          - **macOS (Apple Silicon / M1〜M4)**: `cadcraft-jww-macos-arm64.zip`（`CADCraft.app` / `cadcraft-cli`）
+          - **macOS (Intel)**: `cadcraft-jww-macos-x86_64.zip`（ビルド成功時に添付）
+
+          ## クイック導入（共通）
+          1. OS に合った zip を展開し、任意の場所へ配置（macOS は `CADCraft.app` を `/Applications` へコピーし、初回のみ `xattr -cr /Applications/CADCraft.app` を実行）
+          2. ライブ連携用環境変数 `CADCRAFT_CONTROL_PORT=7979` を設定
+          3. Antigravity の `mcp_config.json` に `cadcraft` と `cadcraft-live` を登録
+          EOF
+
+          if gh release view "${TAG_NAME}" >/dev/null 2>&1; then
+            gh release upload "${TAG_NAME}" release-assets/*/*.zip --clobber
+            gh release edit "${TAG_NAME}" --notes-file release_notes.md
+          else
+            gh release create "${TAG_NAME}" release-assets/*/*.zip \
+              --title "CADCraft JWW対応版 (${TAG_NAME})" \
+              --notes-file release_notes.md
+          fi
