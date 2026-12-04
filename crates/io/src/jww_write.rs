@@ -12,12 +12,14 @@ use cadcraft_doc::{
     Arc as DocArc, Block as DocBlock, Drawing, Ellipse, Entity as DocEntity, EntityKind, Hatch, Insert, LwPolyline, MText, Polyline3d, Prim, Solid,
     Space, Text,
 };
+use cadcraft_fonts::TextFont;
 use cadcraft_geom::{Bounds2, Segment, Spline, Vec2};
 use ezjww_core::{
     Arc as JwwArc, Block as JwwBlock, BlockDef, Entity as JwwEntity, EntityBase, JwwWriteDocument, Line as JwwLine, Point as JwwPoint,
     Solid as JwwSolid, Text as JwwText, text_cell_width, to_jww_bytes,
 };
 
+use crate::jww_read::{jww_font_cap_ratio, map_jww_font_family};
 use crate::{IoError, Result};
 
 /// Maximum nesting depth permitted by `ezjww-core` block validation.
@@ -68,6 +70,7 @@ struct JwwWriter<'a> {
     block_defs_by_num: BTreeMap<u32, BlockDef>,
     used_block_names: HashSet<String>,
     active_blocks: HashSet<String>,
+    style_fonts: HashMap<String, (String, TextFont, f64)>,
     next_block_number: u32,
     stats: WriteStats,
 }
@@ -84,6 +87,7 @@ impl<'a> JwwWriter<'a> {
             block_defs_by_num: BTreeMap::new(),
             used_block_names: HashSet::new(),
             active_blocks: HashSet::new(),
+            style_fonts: HashMap::new(),
             next_block_number: 1,
             stats: WriteStats::default(),
         }
@@ -179,13 +183,13 @@ impl<'a> JwwWriter<'a> {
             }
             EntityKind::Text(t) => {
                 let text_base = self.entity_base(&entity.common, true);
-                let font = self.font_for_style(&t.style);
-                push_text(dest, text_base, t, &font, offset);
+                let (jww_font, target_font, cap_ratio) = self.resolved_style_font(&t.style);
+                push_text(dest, text_base, t, &jww_font, &target_font, cap_ratio, offset);
             }
             EntityKind::MText(mt) => {
                 let text_base = self.entity_base(&entity.common, true);
-                let font = self.font_for_style(&mt.style);
-                push_mtext(dest, text_base, mt, &font, offset);
+                let (jww_font, target_font, cap_ratio) = self.resolved_style_font(&mt.style);
+                push_mtext(dest, text_base, mt, &jww_font, &target_font, cap_ratio, offset);
             }
             EntityKind::Solid(s) | EntityKind::Trace(s) => {
                 let rgb = self.resolve_rgb(&entity.common);
@@ -356,9 +360,17 @@ impl<'a> JwwWriter<'a> {
         map_linetype_to_pen_style(raw_name, self.drawing.linetype(raw_name))
     }
 
-    fn font_for_style(&self, style_name: &str) -> String {
+    fn resolved_style_font(&mut self, style_name: &str) -> (String, TextFont, f64) {
+        if let Some(entry) = self.style_fonts.get(style_name) {
+            return entry.clone();
+        }
         let raw = self.drawing.text_style(style_name).map(|s| s.font.as_str()).unwrap_or("");
-        map_cadcraft_font_to_jww(raw)
+        let jww_font = map_cadcraft_font_to_jww(raw);
+        let family = map_jww_font_family(&jww_font);
+        let target_font = TextFont::resolve(&family);
+        let cap_ratio = jww_font_cap_ratio(&target_font);
+        self.style_fonts.insert(style_name.to_string(), (jww_font.clone(), target_font.clone(), cap_ratio));
+        (jww_font, target_font, cap_ratio)
     }
 
     fn record_dropped(&mut self, kind: &str) {
@@ -576,30 +588,52 @@ struct SingleText<'a> {
     start: Vec2,
     size_x: f64,
     size_y: f64,
+    span: f64,
     angle_deg: f64,
     font_name: &'a str,
     content: String,
 }
 
-fn push_text(dest: &mut Vec<JwwEntity>, base: EntityBase, t: &Text, font_name: &str, offset: Vec2) {
+fn push_text(
+    dest: &mut Vec<JwwEntity>,
+    base: EntityBase,
+    t: &Text,
+    font_name: &str,
+    target_font: &TextFont,
+    cap_ratio: f64,
+    offset: Vec2,
+) {
     let start = t.insert.xy() - offset;
     if !all_finite(&[start.x, start.y, t.height, t.width_factor, t.rotation]) {
         return;
     }
     let height = if t.height > 1e-6 { t.height } else { 2.5 };
     let wf = if t.width_factor > 1e-6 { t.width_factor } else { 1.0 };
-    let size_x = (height * wf).max(1e-4);
+    let size_y = (height / cap_ratio).max(1e-4);
     let angle_deg = normalize_deg(t.rotation.to_degrees());
     let content = sanitize_jww_text_line(&t.value);
-    push_single_text(dest, base, SingleText { start, size_x, size_y: height, angle_deg, font_name, content });
+    let cells = text_cell_width(&content);
+    let measured = if content.is_empty() { 0.0 } else { cadcraft_fonts::text_width(target_font, &content, height, wf) };
+    let span = if measured.is_finite() && measured > 1e-6 { measured } else { (size_y * wf * cells.max(1.0)).max(1e-3) };
+    let size_x = if target_font.is_outline() || cells <= 0.0 { (size_y * wf).max(1e-4) } else { (span / cells).max(1e-4) };
+    push_single_text(dest, base, SingleText { start, size_x, size_y, span, angle_deg, font_name, content });
 }
 
-fn push_mtext(dest: &mut Vec<JwwEntity>, base: EntityBase, mt: &MText, font_name: &str, offset: Vec2) {
+fn push_mtext(
+    dest: &mut Vec<JwwEntity>,
+    base: EntityBase,
+    mt: &MText,
+    font_name: &str,
+    target_font: &TextFont,
+    cap_ratio: f64,
+    offset: Vec2,
+) {
     let origin = mt.insert.xy() - offset;
     if !all_finite(&[origin.x, origin.y, mt.height, mt.rotation, mt.line_spacing]) {
         return;
     }
     let height = if mt.height > 1e-6 { mt.height } else { 2.5 };
+    let size_y = (height / cap_ratio).max(1e-4);
     let angle_deg = normalize_deg(mt.rotation.to_degrees());
     let (sin_a, cos_a) = mt.rotation.sin_cos();
     let step = height * (5.0 / 3.0) * mt.line_spacing.clamp(0.5, 4.0);
@@ -612,13 +646,16 @@ fn push_mtext(dest: &mut Vec<JwwEntity>, base: EntityBase, mt: &MText, font_name
         // Step down along local -Y for each line of MTEXT.
         let dy = -(idx as f64) * step - height;
         let pos = Vec2::new(origin.x - dy * sin_a, origin.y + dy * cos_a);
-        push_single_text(dest, base, SingleText { start: pos, size_x: height, size_y: height, angle_deg, font_name, content });
+        let cells = text_cell_width(&content);
+        let measured = cadcraft_fonts::text_width(target_font, &content, height, 1.0);
+        let span = if measured.is_finite() && measured > 1e-6 { measured } else { (size_y * cells.max(1.0)).max(1e-3) };
+        let size_x = if target_font.is_outline() || cells <= 0.0 { size_y } else { (span / cells).max(1e-4) };
+        push_single_text(dest, base, SingleText { start: pos, size_x, size_y, span, angle_deg, font_name, content });
     }
 }
 
 fn push_single_text(dest: &mut Vec<JwwEntity>, base: EntityBase, spec: SingleText<'_>) {
-    let cells = text_cell_width(&spec.content).max(1.0);
-    let span = (spec.size_x * cells).max(1e-3);
+    let span = spec.span.max(1e-3);
     let (sin_a, cos_a) = spec.angle_deg.to_radians().sin_cos();
     let end_x = spec.start.x + span * cos_a;
     let end_y = spec.start.y + span * sin_a;

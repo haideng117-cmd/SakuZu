@@ -1234,6 +1234,16 @@ pub fn descent_ratio(face: &Face) -> Option<f64> {
     (r.is_finite() && r > 0.0 && r < 2.0).then_some(r)
 }
 
+/// Cap height of `face` as a fraction of its em square (`cap_height / 1000`).
+///
+/// Multiplying an em-box size (such as Jw_cad's `size_y`) by this ratio converts it into
+/// CADCraft's cap-height text size so that one em renders at the em-box size.
+pub fn cap_ratio(face: &Face) -> Option<f64> {
+    let f = face.font()?;
+    let r = cap_height(&f) / f64::from(UPEM);
+    (r.is_finite() && r > 0.0 && r < 2.0).then_some(r)
+}
+
 /// Cap heights the installation pins for metric-compatible substitutes, from `CADCRAFT_CAP_HEIGHT`
 /// (`LiberationSans=715.8;LiberationSans-Bold=715.8`): a substitute keeps the advance widths of
 /// the font it stands in for but not its cap height, so scaling by the substitute's own OS/2

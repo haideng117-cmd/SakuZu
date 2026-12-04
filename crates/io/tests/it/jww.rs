@@ -333,6 +333,93 @@ fn jww_write_roundtrip_and_reports_omissions() {
         .collect();
     assert!(texts.contains(&"書き出し確認".to_string()), "single-line Japanese text survived: {texts:?}");
     assert!(texts.contains(&"一行目".to_string()) && texts.contains(&"二行目".to_string()), "MTEXT lines survived: {texts:?}");
+    let single = back
+        .model
+        .iter()
+        .find_map(|e| match &e.kind {
+            EntityKind::Text(t) if t.value == "書き出し確認" => Some(t),
+            _ => None,
+        })
+        .expect("single-line Japanese text");
+    assert!((single.height - 4.0).abs() < 1e-4, "CADCraft->JWW->CADCraft keeps text height: got {}", single.height);
+    let mline = back
+        .model
+        .iter()
+        .find_map(|e| match &e.kind {
+            EntityKind::Text(t) if t.value == "一行目" => Some(t),
+            _ => None,
+        })
+        .expect("MTEXT first line");
+    assert!((mline.height - 3.0).abs() < 1e-4, "CADCraft->JWW->CADCraft keeps MTEXT height: got {}", mline.height);
+}
+
+#[test]
+fn jww_text_metrics_convert_em_to_cap_height_and_roundtrip() {
+    let mut doc = JwwWriteDocument::default();
+
+    let cases: [(&str, &str, f64, f64, f64, f64); 4] = [
+        ("塗装色", "ＭＳ ゴシック", 30.8, 30.8, 92.4, 0.0),
+        ("柳井電機工業株式会社", "ＭＳ ゴシック", 23.1, 23.1, 231.0, -50.0),
+        ("SUS304 2.0t", "ＭＳ ゴシック", 2.4, 3.0, 13.2, -80.0),
+        ("5000", "標準ベクトル", 2.5, 2.5, 5.0, -100.0),
+    ];
+
+    for (content, font_name, size_x, size_y, intended, y) in cases {
+        let t = doc.add_text(Coord2D::new(0.0, y), Coord2D::new(intended, y), content);
+        t.size_x = size_x;
+        t.size_y = size_y;
+        t.font_name = font_name.into();
+    }
+
+    let jww_in = to_jww_bytes(&doc).expect("valid jww input");
+    let drawing = cadcraft_io::read(&jww_in, "metrics.jww").expect("read jww");
+
+    for (content, _font_name, _size_x, size_y, intended, _y) in cases {
+        let text = drawing
+            .model
+            .iter()
+            .find_map(|e| match &e.kind {
+                EntityKind::Text(t) if t.value == content => Some(t),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("missing text {content}"));
+        let style_font = drawing.text_style(&text.style).map(|s| s.font.as_str()).unwrap_or("");
+        let resolved = cadcraft_fonts::TextFont::resolve(style_font);
+        let rendered_w = cadcraft_fonts::text_width(&resolved, &text.value, text.height, text.width_factor);
+        assert!(
+            (rendered_w - intended).abs() < 1e-2,
+            "rendered width for {content:?} should match JWW end-start ({intended}), got {rendered_w} (height={}, wf={})",
+            text.height,
+            text.width_factor
+        );
+        if let cadcraft_fonts::TextFont::Outline(ref face) = resolved {
+            let ratio = cadcraft_fonts::ttf::cap_ratio(face).expect("valid cap ratio");
+            let expected_h = size_y * ratio;
+            assert!(
+                (text.height - expected_h).abs() < 1e-4,
+                "cap-height conversion for {content:?}: expected {expected_h}, got {}",
+                text.height
+            );
+        }
+    }
+
+    // Roundtrip: JWW -> CADCraft -> JWW must keep Jw_cad size_y, size_x, and span intact.
+    let (jww_out, _notes) = cadcraft_io::write_framed_noted(&drawing, "metrics_out.jww", None).expect("write jww");
+    let parsed_out = ezjww_core::parse_document(&jww_out).expect("parse roundtripped jww");
+    for (content, _font_name, size_x, size_y, intended, _y) in cases {
+        let out_text = parsed_out
+            .entities
+            .iter()
+            .find_map(|e| match e {
+                JwwEntity::Text(t) if t.content == content => Some(t),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("missing roundtripped JWW text {content}"));
+        let out_span = (out_text.end_x - out_text.start_x).hypot(out_text.end_y - out_text.start_y);
+        assert!((out_text.size_y - size_y).abs() < 1e-3, "roundtrip size_y for {content:?}: expected {size_y}, got {}", out_text.size_y);
+        assert!((out_text.size_x - size_x).abs() < 1e-3, "roundtrip size_x for {content:?}: expected {size_x}, got {}", out_text.size_x);
+        assert!((out_span - intended).abs() < 1e-2, "roundtrip span for {content:?}: expected {intended}, got {out_span}");
+    }
 }
 
 #[test]

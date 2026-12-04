@@ -13,6 +13,7 @@ use cadcraft_doc::{
     Arc as DocArc, Block as DocBlock, Circle, Common, Drawing, Ellipse, Entity as DocEntity, EntityKind, HAlign, Hatch, HatchLoop, Image, Insert,
     Layer, Line, Linetype, Lineweight, Point, Raster, Solid, Space, Text, TextStyle, VAlign,
 };
+use cadcraft_fonts::TextFont;
 use cadcraft_geom::{PolyVertex, Vec2, Vec3};
 use ezjww_core::{
     Arc as JwwArc, Block as JwwBlock, BlockDef, CircleSolid, Dimension as JwwDimension, EmbeddedImage, Entity as JwwEntity, EntityBase, JwwDocument,
@@ -60,6 +61,7 @@ struct JwwReader {
     palette: Option<JwwPalette>,
     pens: Option<JwwPens>,
     embedded_rasters: HashMap<String, (String, StdArc<Raster>)>,
+    style_fonts: HashMap<String, (TextFont, f64)>,
     stats: ReadStats,
 }
 
@@ -74,6 +76,7 @@ impl JwwReader {
             palette: doc.header.palette.clone(),
             pens: doc.header.pens.clone(),
             embedded_rasters: HashMap::new(),
+            style_fonts: HashMap::new(),
             stats: ReadStats::default(),
         }
     }
@@ -256,7 +259,8 @@ impl JwwReader {
             return self.convert_image_placement(text, &img_ref.file_name, img_ref.width, img_ref.height);
         }
         let style = self.ensure_text_style(&text.font_name);
-        let (height, width_factor) = compute_text_metrics(text);
+        let (font, cap_ratio) = self.resolved_style_font(&style);
+        let (height, width_factor) = compute_text_metrics(text, &font, cap_ratio);
         let common = self.common_from_base(&text.base, None);
         vec![(
             common,
@@ -469,6 +473,17 @@ impl JwwReader {
         style_name
     }
 
+    fn resolved_style_font(&mut self, style_name: &str) -> (TextFont, f64) {
+        if let Some(entry) = self.style_fonts.get(style_name) {
+            return entry.clone();
+        }
+        let font_name = self.drawing.text_style(style_name).map(|s| s.font.as_str()).unwrap_or("");
+        let font = TextFont::resolve(font_name);
+        let cap_ratio = jww_font_cap_ratio(&font);
+        self.style_fonts.insert(style_name.to_string(), (font.clone(), cap_ratio));
+        (font, cap_ratio)
+    }
+
     fn layer_name(&self, layer_group: u16, layer: u16) -> String {
         self.layer_names.get(&(layer_group, layer)).cloned().unwrap_or_else(|| format!("{layer_group:X}-{layer:X}"))
     }
@@ -562,19 +577,42 @@ fn jww_linetype_name(pen_style: u8) -> String {
     }
 }
 
-fn compute_text_metrics(text: &JwwText) -> (f64, f64) {
-    let height = if text.size_y > 0.0 { text.size_y } else { DEFAULT_TEXT_HEIGHT };
+/// Cap-height / em-box ratio used to convert between Jw_cad's em-box text height (`size_y`) and
+/// CADCraft's cap-height text height. TrueType fonts use their actual `cap_height / 1000` so that
+/// 1 em renders at `size_y`; stroke/SHX fonts already draw wide glyphs at `height` (ratio 1.0).
+pub(crate) fn jww_font_cap_ratio(font: &TextFont) -> f64 {
+    match font {
+        TextFont::Outline(face) => cadcraft_fonts::ttf::cap_ratio(face).unwrap_or(1.0),
+        TextFont::Stroke | TextFont::Shx(_) => 1.0,
+    }
+}
+
+fn compute_text_metrics(text: &JwwText, font: &TextFont, cap_ratio: f64) -> (f64, f64) {
+    let em_height = if text.size_y > 0.0 { text.size_y } else { DEFAULT_TEXT_HEIGHT };
+    let height = em_height * cap_ratio;
     let cells = text_cell_width(&text.content);
     let intended = (text.end_x - text.start_x).hypot(text.end_y - text.start_y);
-    if cells <= 0.0 || intended <= 0.0 {
-        let factor = if text.size_x > 0.0 { (text.size_x / height).clamp(MIN_TEXT_WIDTH_FACTOR, MAX_TEXT_WIDTH_FACTOR) } else { 1.0 };
+    if intended <= 0.0 || (cells <= 0.0 && text.content.is_empty()) {
+        let factor = if text.size_x > 0.0 { (text.size_x / em_height).clamp(MIN_TEXT_WIDTH_FACTOR, MAX_TEXT_WIDTH_FACTOR) } else { 1.0 };
         return (height, factor);
     }
-    let factor = (intended / (height * cells)).clamp(MIN_TEXT_WIDTH_FACTOR, MAX_TEXT_WIDTH_FACTOR);
+    let unscaled = cadcraft_fonts::text_width(font, &text.content, height, 1.0);
+    let denom = if unscaled.is_finite() && unscaled > 1e-9 {
+        unscaled
+    } else if cells > 0.0 {
+        em_height * cells
+    } else {
+        0.0
+    };
+    if denom <= 0.0 {
+        let factor = if text.size_x > 0.0 { (text.size_x / em_height).clamp(MIN_TEXT_WIDTH_FACTOR, MAX_TEXT_WIDTH_FACTOR) } else { 1.0 };
+        return (height, factor);
+    }
+    let factor = (intended / denom).clamp(MIN_TEXT_WIDTH_FACTOR, MAX_TEXT_WIDTH_FACTOR);
     (height, factor)
 }
 
-fn map_jww_font_family(font_name: &str) -> String {
+pub(crate) fn map_jww_font_family(font_name: &str) -> String {
     let bare = font_name.trim().trim_start_matches('@').trim();
     match bare {
         "ＭＳ ゴシック" | "MS ゴシック" => "MS Gothic".into(),
