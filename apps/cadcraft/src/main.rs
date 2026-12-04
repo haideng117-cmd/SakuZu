@@ -254,7 +254,8 @@ fn open_folder(dir: &str) -> Result<(), OpenFolderError> {
 fn filters(pick: &Pick) -> Vec<(&'static str, Vec<&'static str>)> {
     match pick {
         Pick::Open => vec![
-            (i18n::t("Drawings (DWG, DXF)"), vec!["dwg", "dxf", "dwt"]),
+            (i18n::t("Drawings (DWG, DXF, JWW)"), vec!["dwg", "dxf", "dwt", "jww"]),
+            (i18n::t("JWW drawings (JWW)"), vec!["jww"]),
             (i18n::t("SVG drawings (SVG, SVGZ)"), vec!["svg", "svgz"]),
             (i18n::t("PDF files (PDF)"), vec!["pdf"]),
             (i18n::t("All files"), vec!["*"]),
@@ -308,9 +309,16 @@ fn file_dialog_with(pick: &Pick, filters: &[(&'static str, Vec<&'static str>)]) 
 /// filter's extension, and macOS accepts only listed extensions, replacing any other with the
 /// first one. DWG must be listed for a `.dwg` name to survive, and a drawing opened from DWG
 /// then defaults to DWG; other names keep DXF first.
-fn filters_for_save(name: &str) -> [(&'static str, &'static str); 6] {
-    let mut filters =
-        [("Drawing (DXF)", "dxf"), ("Drawing (DWG)", "dwg"), ("Drawing Template (DWT)", "dwt"), ("SVG", "svg"), ("PNG", "png"), ("PDF", "pdf")];
+fn filters_for_save(name: &str) -> [(&'static str, &'static str); 7] {
+    let mut filters = [
+        ("Drawing (DXF)", "dxf"),
+        ("Drawing (DWG)", "dwg"),
+        ("Drawing Template (DWT)", "dwt"),
+        ("Drawing (JWW)", "jww"),
+        ("SVG", "svg"),
+        ("PNG", "png"),
+        ("PDF", "pdf"),
+    ];
     let lower = name.to_ascii_lowercase();
     filters.sort_by_key(|(_, ext)| !lower.ends_with(&format!(".{ext}")));
     filters
@@ -791,9 +799,10 @@ mod tests {
         assert_eq!(first("Drawing1"), "dxf");
         assert_eq!(first("plan.pdf"), "pdf");
         assert_eq!(first("office.dwt"), "dwt");
+        assert_eq!(first("plan.jww"), "jww");
         for name in ["a.dwg", "b.dxf", "c"] {
             let exts: Vec<_> = filters_for_save(name).iter().map(|(_, e)| *e).collect();
-            assert!(exts.contains(&"dwg") && exts.contains(&"dxf"), "{name}");
+            assert!(exts.contains(&"dwg") && exts.contains(&"dxf") && exts.contains(&"jww"), "{name}");
         }
     }
 

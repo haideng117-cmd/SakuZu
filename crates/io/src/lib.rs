@@ -19,6 +19,8 @@ mod dxf_read;
 mod dxf_table;
 mod dxf_write;
 mod dxf_xref;
+mod jww_read;
+mod jww_write;
 pub mod pdf;
 pub mod pdf_read;
 pub mod plotter;
@@ -109,7 +111,11 @@ pub(crate) fn read_source(bytes: &[u8], name: &Path) -> Result<(Drawing, Option<
         d.read_notes = notes.into_iter().map(|note| cadcraft_dwg_message(&note)).collect();
         return Ok((d, Some(dxf)));
     }
+    if ezjww_core::is_jww_signature(bytes) {
+        return Ok((jww_read::read(bytes)?, None));
+    }
     let d = match (Format::from_path(name), ext(name).as_str()) {
+        (Some(Format::Jww), _) => jww_read::read(bytes),
         (Some(Format::Svg | Format::Svgz), _) => svg_read::read(bytes),
         (Some(Format::Dxf), _) => dxf_read::read(bytes),
         (_, e) if bytes.len() > 4 => dxf_read::read(bytes).map_err(|_| IoError::Unsupported(e.to_string())),
@@ -201,17 +207,24 @@ pub fn write_framed_noted(d: &Drawing, name: impl AsRef<Path>, window: Option<Bo
     {
         check_window(w)?;
     }
-    let (bytes, undashed) = match format {
-        Some(Format::Dxf | Format::Dwg) => (write_with(d, name, &SaveOptions::default())?, 0),
+    let (bytes, notes) = match format {
+        Some(Format::Dxf | Format::Dwg) => (write_with(d, name, &SaveOptions::default())?, Vec::new()),
+        Some(Format::Jww) => jww_write::write_noted(d)?,
         Some(Format::Svg) => {
             let (svg, undashed) = svg::export_window_noted(d, &Space::Model, window);
-            (svg.into_bytes(), undashed)
+            (svg.into_bytes(), undashed_note(undashed).into_iter().collect())
         }
-        Some(Format::Png) => png_framed_noted(d, &Space::Model, 2400, 1600, window)?,
-        Some(Format::Pdf) => pdf::pdf_noted(d, &Space::Model, &PdfOptions { compress: true, window, ..PdfOptions::default() })?,
+        Some(Format::Png) => {
+            let (png, undashed) = png_framed_noted(d, &Space::Model, 2400, 1600, window)?;
+            (png, undashed_note(undashed).into_iter().collect())
+        }
+        Some(Format::Pdf) => {
+            let (pdf, undashed) = pdf::pdf_noted(d, &Space::Model, &PdfOptions { compress: true, window, ..PdfOptions::default() })?;
+            (pdf, undashed_note(undashed).into_iter().collect())
+        }
         _ => return Err(IoError::Unsupported(ext(name))),
     };
-    Ok((bytes, undashed_note(undashed).into_iter().collect()))
+    Ok((bytes, notes))
 }
 
 /// The note for `n` dashed runs an output drew continuous because of a dash limit
@@ -288,9 +301,17 @@ pub fn png_view(extents: &Bounds2, width: u32, height: u32, window: Option<Bound
 pub fn read_dxf(bytes: &[u8]) -> Result<Drawing> {
     dxf_read::read(bytes)
 }
+/// Read a Jw_cad (`.jww`) drawing into a metric CADCraft drawing.
+pub fn read_jww(bytes: &[u8]) -> Result<Drawing> {
+    jww_read::read(bytes)
+}
 /// The drawing as R2000 ASCII DXF, whatever its own version ([`write_with`] chooses one).
 pub fn write_dxf(d: &Drawing) -> String {
     dxf_write::write(d)
+}
+/// Export a drawing to version-700 JWW bytes, along with any conversion warnings.
+pub fn write_jww_noted(d: &Drawing) -> Result<(Vec<u8>, Vec<String>)> {
+    jww_write::write_noted(d)
 }
 
 /// Regions, written as closed polylines.

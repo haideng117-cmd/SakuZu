@@ -14,6 +14,7 @@ cadcraft-color = { workspace = true }
 cadcraft-doc = { workspace = true }
 craft-dxf = { workspace = true }
 craft-dwg = { workspace = true }
+ezjww-core = { workspace = true }
 craft-svg = { workspace = true }
 craft-image-codecs = { workspace = true }
 cadcraft-render = { workspace = true }

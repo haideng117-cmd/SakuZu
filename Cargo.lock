@@ -889,6 +889,7 @@ dependencies = [
  "craft-image-codecs",
  "craft-pdf",
  "craft-svg",
+ "ezjww-core",
  "image",
  "kurbo",
  "lyon_tessellation",
@@ -2604,6 +2605,17 @@ dependencies = [
  "rayon-core",
  "smallvec",
  "zune-inflate",
+]
+
+[[package]]
+name = "ezjww-core"
+version = "0.7.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8ae70e15f567579cdd4c804e11c2b3b53a1ee8f1f1c39bab90d7c02b35389454"
+dependencies = [
+ "encoding_rs",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
