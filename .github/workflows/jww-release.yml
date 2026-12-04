@@ -146,11 +146,12 @@ jobs:
           3. Antigravity の `mcp_config.json` に `cadcraft` と `cadcraft-live` を登録
           EOF
 
-          if gh release view "${TAG_NAME}" >/dev/null 2>&1; then
-            gh release upload "${TAG_NAME}" release-assets/*/*.zip --clobber
-            gh release edit "${TAG_NAME}" --notes-file release_notes.md
+          if gh release view "${TAG_NAME}" -R "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release upload "${TAG_NAME}" release-assets/*/*.zip -R "${GITHUB_REPOSITORY}" --clobber
+            gh release edit "${TAG_NAME}" -R "${GITHUB_REPOSITORY}" --notes-file release_notes.md
           else
             gh release create "${TAG_NAME}" release-assets/*/*.zip \
+              -R "${GITHUB_REPOSITORY}" \
               --title "CADCraft JWW対応版 (${TAG_NAME})" \
               --notes-file release_notes.md
           fi
