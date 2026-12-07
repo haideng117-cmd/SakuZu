@@ -71,3 +71,22 @@ fn unknown_method_points_to_control_methods() {
     let e = r["error"].as_str().unwrap_or_default();
     assert!(e.starts_with("unknown method `help`") && e.contains("control.methods"), "{e}");
 }
+
+#[test]
+fn engine_batch_executes_in_one_undo_group() {
+    let mut app = app();
+    let mut cmds = vec![json!({"command": "layer.new", "params": {"name": "D-TTL", "current": true}})];
+    for i in 0..55 {
+        cmds.push(json!({"command": "line", "params": {"points": [[0.0, f64::from(i)], [50.0, f64::from(i)]]}}));
+    }
+    let res = call(&mut app, "engine.batch", json!({"commands": cmds, "stop_on_error": true}));
+    assert_eq!(res["ok"], true, "{res}");
+    assert_eq!(res["result"]["executed"], 56, "{res}");
+    let before_undo = call(&mut app, "drawing.inspect", json!({"entities": false}));
+    assert_eq!(before_undo["result"]["entityCount"], 55, "{before_undo}");
+
+    let undone = call(&mut app, "engine.execute", json!({"command": "undo", "params": {}}));
+    assert_eq!(undone["ok"], true, "{undone}");
+    let after_undo = call(&mut app, "drawing.inspect", json!({"entities": false}));
+    assert_eq!(after_undo["result"]["entityCount"], 0, "{after_undo}");
+}

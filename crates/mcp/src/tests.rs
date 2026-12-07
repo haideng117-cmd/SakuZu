@@ -552,3 +552,80 @@ fn headless_output_survives_the_history_trim() {
     fill(&mut h);
     assert_eq!(ys(&mut h, "cmdline.key", json!({"key": "enter"})), 20);
 }
+
+#[test]
+fn execute_batch_groups_undo_and_reports_errors() {
+    let mut s = Server::new(Box::new(Headless::default()));
+    let tools = call(&mut s, 1, "tools/list", json!({}));
+    assert!(tools["result"]["tools"].as_array().unwrap().iter().any(|t| t["name"] == "execute_batch"));
+
+    // Build a 65-command batch: 1 layer + 40 lines + 24 Japanese texts.
+    let mut cmds = vec![json!({"command": "layer.new", "params": {"name": "D-TTL", "color": "white", "current": true}})];
+    for i in 0..40 {
+        let y = f64::from(i) * 5.0;
+        cmds.push(json!({"command": "line", "params": {"points": [[0.0, y], [100.0, y]]}}));
+    }
+    for i in 0..24 {
+        let y = f64::from(i) * 5.0 + 2.5;
+        cmds.push(json!({"command": "text", "params": {"at": [50.0, y], "text": format!("部材{i}"), "height": 3.0, "justify": "MC"}}));
+    }
+
+    let t0 = std::time::Instant::now();
+    let res = tool(&mut s, "execute_batch", json!({"commands": cmds, "stop_on_error": true}));
+    let elapsed = t0.elapsed();
+    assert_eq!(res["executed"], 65, "{res}");
+    assert_eq!(res["results"].as_array().unwrap().len(), 65);
+    assert!(res["results"][1]["handles"].as_array().is_some_and(|h| !h.is_empty()), "line handle returned: {}", res["results"][1]);
+    assert!(elapsed.as_secs_f64() < 1.0, "65-command batch should finish in < 1s, took {elapsed:?}");
+
+    let d = tool(&mut s, "inspect_drawing", json!({"entities": false}));
+    assert_eq!(d["entityCount"], 64, "{d}");
+
+    // One undo removes the entire batch at once.
+    tool(&mut s, "execute", json!({"command": "undo"}));
+    let d_after = tool(&mut s, "inspect_drawing", json!({"entities": false}));
+    assert_eq!(d_after["entityCount"], 0, "single undo must remove whole batch: {d_after}");
+
+    // stop_on_error: true (default) halts on first error and reports index + command.
+    let fail = call(
+        &mut s,
+        2,
+        "tools/call",
+        json!({
+            "name": "execute_batch",
+            "arguments": {
+                "commands": [
+                    {"command": "line", "params": {"points": [[0, 0], [10, 0]]}},
+                    {"command": "circle", "params": {"center": "not-a-point", "radius": 5}},
+                    {"command": "line", "params": {"points": [[0, 10], [10, 10]]}}
+                ]
+            }
+        }),
+    );
+    assert_eq!(fail["result"]["isError"], json!(true), "{fail}");
+    let msg = fail["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(msg.contains("index 1") && msg.contains("circle"), "error must report failing index and command: {msg}");
+    assert_eq!(tool(&mut s, "inspect_drawing", json!({"entities": false}))["entityCount"], 1);
+    // Undoing once cleans up the partial batch too.
+    tool(&mut s, "execute", json!({"command": "undo"}));
+    assert_eq!(tool(&mut s, "inspect_drawing", json!({"entities": false}))["entityCount"], 0);
+
+    // stop_on_error: false runs remaining commands and reports errors alongside results.
+    let cont = tool(
+        &mut s,
+        "execute_batch",
+        json!({
+            "commands": [
+                {"command": "line", "params": {"points": [[0, 0], [10, 0]]}},
+                {"command": "circle", "params": {"center": "bad", "radius": 5}},
+                {"command": "line", "params": {"points": [[0, 10], [10, 10]]}}
+            ],
+            "stop_on_error": false
+        }),
+    );
+    assert_eq!(cont["executed"], 2, "{cont}");
+    assert_eq!(cont["failed"], 1, "{cont}");
+    assert_eq!(cont["errors"].as_array().unwrap().len(), 1, "{cont}");
+    assert_eq!(cont["errors"][0]["index"], 1);
+    assert_eq!(tool(&mut s, "inspect_drawing", json!({"entities": false}))["entityCount"], 2);
+}

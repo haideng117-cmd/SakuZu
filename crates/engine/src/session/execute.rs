@@ -1,7 +1,112 @@
+use serde_json::json;
+
 use super::{Arc, EngineError, Result, Session, Snapshot, Value, cmd, find_command};
+
+/// Maximum number of commands accepted in a single batch call.
+pub const MAX_BATCH_COMMANDS: usize = 10_000;
 
 impl Session {
     // ---------------- programmatic execution ----------------
+
+    /// Parse `{commands: [{command, params?}], stop_on_error?}` for batch execution.
+    pub fn parse_batch_request(p: &Value) -> std::result::Result<(Vec<(String, Value)>, bool), String> {
+        let Some(items) = p.get("commands").and_then(Value::as_array) else {
+            return Err("missing `commands` array".into());
+        };
+        if items.len() > MAX_BATCH_COMMANDS {
+            return Err(format!("too many commands in batch: {} (max {MAX_BATCH_COMMANDS})", items.len()));
+        }
+        let stop_on_error = p.get("stop_on_error").or_else(|| p.get("stopOnError")).and_then(Value::as_bool).unwrap_or(true);
+        let mut out = Vec::with_capacity(items.len());
+        for (idx, item) in items.iter().enumerate() {
+            let Some(obj) = item.as_object() else {
+                return Err(format!("batch item {idx} must be an object"));
+            };
+            let Some(cmd) = obj.get("command").or_else(|| obj.get("id")).and_then(Value::as_str).filter(|s| !s.is_empty()) else {
+                return Err(format!("batch item {idx} is missing `command`"));
+            };
+            let params = match obj.get("params") {
+                None | Some(Value::Null) => json!({}),
+                Some(v) if v.is_object() => v.clone(),
+                Some(_) => return Err(format!("batch item {idx} (`{cmd}`): `params` must be an object")),
+            };
+            out.push((cmd.to_string(), params));
+        }
+        Ok((out, stop_on_error))
+    }
+
+    /// Open a temporary undo group on the active document for a batch if no group is open.
+    pub fn begin_batch_undo(&mut self) -> Option<(u64, usize)> {
+        let st = self.state_mut().ok()?;
+        if st.undo_ctl.group.is_some() {
+            return None;
+        }
+        let uid = st.uid;
+        st.begin_undo_group();
+        let start = st.undo_ctl.group?;
+        Some((uid, start))
+    }
+
+    /// Drop intermediate undo snapshots captured inside an active batch group so large batches
+    /// keep O(1) undo memory and never evict the pre-batch snapshot at `MAX_UNDO`.
+    pub fn compact_batch_undo(&mut self, guard: Option<(u64, usize)>) {
+        let Some((uid, start)) = guard else { return };
+        if let Some(st) = self.docs.iter_mut().find(|d| d.uid == uid)
+            && st.undo_ctl.group == Some(start)
+            && st.undo.len() > start + 1
+        {
+            st.undo.truncate(start + 1);
+        }
+    }
+
+    /// Close the undo group opened by [`Session::begin_batch_undo`], collapsing the batch into one
+    /// undo step.
+    pub fn end_batch_undo(&mut self, guard: Option<(u64, usize)>) {
+        let Some((uid, _)) = guard else { return };
+        if let Some(st) = self.docs.iter_mut().find(|d| d.uid == uid) {
+            st.end_undo_group();
+        }
+    }
+
+    /// Format the batch response JSON (`{executed, results}` on full success, adding `failed` and
+    /// `errors` when `stop_on_error` is false and errors occurred).
+    pub fn format_batch_result(executed: usize, results: Vec<Value>, errors: Vec<Value>) -> Value {
+        if errors.is_empty() {
+            json!({ "executed": executed, "results": results })
+        } else {
+            json!({ "executed": executed, "failed": errors.len(), "results": results, "errors": errors })
+        }
+    }
+
+    /// Execute a batch of JSON commands inside one undo group.
+    pub fn execute_batch(&mut self, p: &Value) -> std::result::Result<Value, String> {
+        let (commands, stop_on_error) = Self::parse_batch_request(p)?;
+        let guard = self.begin_batch_undo();
+        let mut results = Vec::with_capacity(commands.len());
+        let mut errors = Vec::new();
+        let mut executed = 0usize;
+        for (idx, (cmd, params)) in commands.into_iter().enumerate() {
+            match self.execute(&cmd, &params) {
+                Ok(v) => {
+                    executed += 1;
+                    results.push(v);
+                    self.compact_batch_undo(guard);
+                }
+                Err(e) => {
+                    let msg = e.to_string();
+                    if stop_on_error {
+                        self.end_batch_undo(guard);
+                        return Err(format!("batch failed at index {idx} (`{cmd}`): {msg} (executed {executed})"));
+                    }
+                    let err_obj = json!({ "index": idx, "command": cmd, "error": msg });
+                    errors.push(err_obj.clone());
+                    results.push(err_obj);
+                }
+            }
+        }
+        self.end_batch_undo(guard);
+        Ok(Self::format_batch_result(executed, results, errors))
+    }
 
     /// Run a command with JSON parameters (no dialogs). Records undo when the drawing changes.
     ///

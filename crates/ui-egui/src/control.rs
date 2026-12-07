@@ -217,6 +217,7 @@ const METHODS: &[(&str, &str, &str)] = &[
     ("cmdline.key", "{key: \"enter\"|\"escape\"}", "Press Enter or Escape at the command line."),
     ("cmdline.state", "", "Current prompt, keywords, accepted input kinds and history tail."),
     ("engine.execute", "{command, params}", "Run any command with JSON parameters. Never opens a dialog."),
+    ("engine.batch", "{commands, stop_on_error?}", "Run multiple commands with JSON parameters in one call and one undo group."),
     ("engine.commands", "", "Every command: id, label, menu path, shortcut, aliases, params doc, enabled."),
     ("drawing.inspect", "{entities?, limit?}", "Drawing summary and entities with handles and geometry."),
     ("ui.inspect", "", "UI state, canvas rect, view, cursor and snap, performance, keyboard focus."),
@@ -326,6 +327,7 @@ fn handle_request(app: &mut CadApp, ctx: &egui::Context, req: &ControlRequest) -
             let params = if params.is_null() { json!({}) } else { params };
             wrap(app.run(id, params))
         }
+        "engine.batch" => wrap(app.run_batch(p)),
         "ui.menu.invoke" => {
             let Some(id) = s("command").or(s("id")) else { return err("missing `command`") };
             crate::menus::activate(app, id);

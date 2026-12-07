@@ -345,6 +345,7 @@ const HEADLESS_METHODS: &[(&str, &str, &str)] = &[
     ("cmdline.key", "{key: \"enter\"|\"escape\"}", "Press Enter or Escape at the command line."),
     ("cmdline.state", "", "Current prompt, keywords, accepted input kinds and history tail."),
     ("engine.execute", "{command, params}", "Run any command with JSON parameters. Never opens a dialog."),
+    ("engine.batch", "{commands, stop_on_error?}", "Run multiple commands with JSON parameters in one call and one undo group."),
     ("engine.commands", "", "Every command: id, label, menu path, shortcut, aliases, params doc, enabled."),
     ("drawing.inspect", "{entities?, limit?}", "Drawing summary and entities with handles and geometry."),
     ("ui.render", "{path?, width?, height?, fit?, window?, background?, plot_style?}", "Render the drawing; replies pngBase64."),
@@ -397,6 +398,7 @@ impl Headless {
                 let params = p.get("params").cloned().filter(|v| !v.is_null()).unwrap_or(json!({}));
                 s.execute(&id, &params).map_err(|e| e.to_string())
             }
+            "engine.batch" => s.execute_batch(p),
             "cmdline.input" => {
                 let before = s.log_mark();
                 let r = s.cmdline(&str_p("text").unwrap_or_default());

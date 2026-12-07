@@ -640,16 +640,55 @@ impl CadApp {
 
     /// Run a command programmatically (or a UI command).
     pub fn run(&mut self, id: &str, params: Value) -> Result<Value, String> {
-        if self.file_providers.busy() && matches!(id, "close" | "closeall" | "revert") {
-            return Err("finish or cancel the pending file provider operation before closing or reverting".into());
-        }
-        if let Some(r) = menus::run_ui_command(self, id, &params) {
-            return r;
-        }
         // The bars as the interface shows them now (a `ui.set` may have just changed one), and any
         // MENUBAR or TOOLBAR request applied at once.
         self.sync_bars();
-        let r = self.session.execute(id, &params).map_err(|error| match &error {
+        let r = self.run_inner(id, &params);
+        self.sync_bars();
+        r
+    }
+
+    /// Run a batch of JSON commands inside one undo group, synchronizing UI bars only once before
+    /// and after the batch so intermediate frames and redraws are avoided.
+    pub fn run_batch(&mut self, params: &Value) -> Result<Value, String> {
+        let (commands, stop_on_error) = Session::parse_batch_request(params)?;
+        self.sync_bars();
+        let guard = self.session.begin_batch_undo();
+        let mut results = Vec::with_capacity(commands.len());
+        let mut errors = Vec::new();
+        let mut executed = 0usize;
+        for (idx, (cmd, cmd_params)) in commands.into_iter().enumerate() {
+            match self.run_inner(&cmd, &cmd_params) {
+                Ok(v) => {
+                    executed += 1;
+                    results.push(v);
+                    self.session.compact_batch_undo(guard);
+                }
+                Err(msg) => {
+                    if stop_on_error {
+                        self.session.end_batch_undo(guard);
+                        self.sync_bars();
+                        return Err(format!("batch failed at index {idx} (`{cmd}`): {msg} (executed {executed})"));
+                    }
+                    let err_obj = serde_json::json!({ "index": idx, "command": cmd, "error": msg });
+                    errors.push(err_obj.clone());
+                    results.push(err_obj);
+                }
+            }
+        }
+        self.session.end_batch_undo(guard);
+        self.sync_bars();
+        Ok(Session::format_batch_result(executed, results, errors))
+    }
+
+    fn run_inner(&mut self, id: &str, params: &Value) -> Result<Value, String> {
+        if self.file_providers.busy() && matches!(id, "close" | "closeall" | "revert") {
+            return Err("finish or cancel the pending file provider operation before closing or reverting".into());
+        }
+        if let Some(r) = menus::run_ui_command(self, id, params) {
+            return r;
+        }
+        let r = self.session.execute(id, params).map_err(|error| match &error {
             cadcraft_engine::EngineError::BadParams { cmd, msg } if cmd == "hatch.capture" => match msg.as_str() {
                 "Pick two opposite corners for the tile" => crate::tl!("Pick two opposite corners for the tile").to_owned(),
                 "A segment is too small for the tile capture precision." => {
@@ -660,7 +699,6 @@ impl CadApp {
             },
             _ => error.to_string(),
         });
-        self.sync_bars();
         if let Ok(v) = &r
             && let Some(m) = v.get("message").and_then(Value::as_str)
         {
