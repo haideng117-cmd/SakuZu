@@ -107,6 +107,7 @@ fn png(d: &Drawing, space: &Space, opts: &Value) -> Result<(Vec<u8>, usize)> {
     let s = if fit { fit_scale(&b, &sheet, &o) } else { est };
     // Plot style ends, joins and fill patterns at the plot scale, as PDF draws them (a layout's
     // are already drawn).
+    pdf::scale_sheet_lineweights(&mut list, d, space, &b, &sheet, o.scale_lineweights);
     cadcraft_render::pen::apply(&mut list, s * sheet.unit_mm);
     let (from, to) = if placed {
         // A window is placed like model space, whatever the space (as in PDF).
@@ -150,7 +151,9 @@ fn svg(d: &Drawing, space: &Space, opts: &Value) -> Result<(Vec<u8>, usize)> {
     let transparency = o.plot_transparency.unwrap_or(page.plot_transparency);
     let ropts = cadcraft_render::Options { tolerance, lineweights, plot_style_table: table, transparency, ..cadcraft_render::Options::default() };
     let mut list = cadcraft_render::build_plot(d, space, &ropts);
-    let s = fit_scale(&window.unwrap_or(list.bounds), &sheet, &o);
+    let plot_b = window.unwrap_or(list.bounds);
+    let s = fit_scale(&plot_b, &sheet, &o);
+    pdf::scale_sheet_lineweights(&mut list, d, space, &plot_b, &sheet, o.scale_lineweights);
     cadcraft_render::pen::apply(&mut list, s * sheet.unit_mm);
     Ok((crate::svg::export_list(&list, window).into_bytes(), list.undashed))
 }

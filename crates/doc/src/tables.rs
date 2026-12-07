@@ -847,6 +847,11 @@ pub struct PageSetup {
     /// fit, or a page setup made in CADCraft.
     #[serde(skip)]
     pub file_standard_scale: Option<(i64, f64)>,
+    /// Whether `model_page` carries an explicit sheet size from a format whose header defines a
+    /// model-space sheet (such as Jw_cad `.jww`), rather than only a plot style table or DXF's
+    /// unused `*Model_Space` media placeholder.
+    #[serde(skip)]
+    pub explicit_model_paper: bool,
 }
 
 impl Default for PageSetup {
@@ -873,6 +878,7 @@ impl Default for PageSetup {
             image_origin: None,
             file_plot_flags: None,
             file_standard_scale: None,
+            explicit_model_paper: false,
         }
     }
 }

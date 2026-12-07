@@ -7,10 +7,10 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag name (e.g. jww-v0.21.0.1)"
+        description: "Release tag name (e.g. jww-v0.21.0.2)"
         type: string
         required: true
-        default: "jww-v0.21.0.1"
+        default: "jww-v0.21.0.2"
 
 permissions:
   contents: read
@@ -133,7 +133,12 @@ jobs:
           fi
 
           cat <<'EOF' > release_notes.md
-          CADCraft の JWW（Jw_cad）読込・書出対応フォーク（文字サイズ em↔cap_height 換算修正込み）のビルド済みバイナリです。
+          CADCraft の JWW（Jw_cad）読込・書出対応フォークのビルド済みバイナリです。
+
+          ## 主な対応機能・修正点
+          - **JWW 直接入出力 & 文字精度**: 文字サイズ `em ↔ cap_height` 換算、`justify`（中央・右揃え等）および `MText` `attach` 位置補正
+          - **JWW 用紙サイズ・SXF線幅の適正化**: JWWヘッダの用紙サイズ（`A0`〜`A4`・`2A`〜`5A`）保持、SXF対応拡張線色（`100..=356`）・要素線幅の `1/100mm` 適正読込、別用紙サイズ出力時の線幅自動比例スケーリング
+          - **高速バッチ実行 (`execute_batch`)**: MCP / ライブ制御プロトコルでの複数コマンド一括実行（1回のUndo・再描画に統合）
 
           ## 含まれるファイル
           - **Windows (x64)**: `cadcraft-jww-windows-x86_64.zip`（`cadcraft.exe` / `cadcraft-cli.exe`）

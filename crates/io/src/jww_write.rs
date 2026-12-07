@@ -9,10 +9,10 @@ use std::f64::consts::TAU;
 
 use cadcraft_color::{Color, Rgb};
 use cadcraft_doc::{
-    Arc as DocArc, Block as DocBlock, Drawing, Ellipse, Entity as DocEntity, EntityKind, Hatch, Insert, LwPolyline, MText, Polyline3d, Prim, Solid,
-    Space, Text,
+    Arc as DocArc, Block as DocBlock, Drawing, Ellipse, Entity as DocEntity, EntityKind, HAlign, Hatch, Insert, LwPolyline, MText, Polyline3d, Prim,
+    Solid, Space, Text, VAlign,
 };
-use cadcraft_fonts::TextFont;
+use cadcraft_fonts::{Align as FontAlign, TextFont, TextParams, VAlign as FontVAlign};
 use cadcraft_geom::{Bounds2, Segment, Spline, Vec2};
 use ezjww_core::{
     Arc as JwwArc, Block as JwwBlock, BlockDef, Entity as JwwEntity, EntityBase, JwwWriteDocument, Line as JwwLine, Point as JwwPoint,
@@ -594,40 +594,68 @@ struct SingleText<'a> {
     content: String,
 }
 
-fn push_text(
-    dest: &mut Vec<JwwEntity>,
-    base: EntityBase,
-    t: &Text,
-    font_name: &str,
-    target_font: &TextFont,
-    cap_ratio: f64,
-    offset: Vec2,
-) {
-    let start = t.insert.xy() - offset;
-    if !all_finite(&[start.x, start.y, t.height, t.width_factor, t.rotation]) {
+fn to_font_align(h: HAlign, v: VAlign) -> (FontAlign, FontVAlign) {
+    let ha = match h {
+        HAlign::Left => FontAlign::Left,
+        HAlign::Center => FontAlign::Center,
+        HAlign::Right => FontAlign::Right,
+        HAlign::Aligned => FontAlign::Aligned,
+        HAlign::Middle => FontAlign::Middle,
+        HAlign::Fit => FontAlign::Fit,
+    };
+    let va = match v {
+        VAlign::Baseline => FontVAlign::Baseline,
+        VAlign::Bottom => FontVAlign::Bottom,
+        VAlign::Middle => FontVAlign::Middle,
+        VAlign::Top => FontVAlign::Top,
+    };
+    (ha, va)
+}
+
+fn push_text(dest: &mut Vec<JwwEntity>, base: EntityBase, t: &Text, font_name: &str, target_font: &TextFont, cap_ratio: f64, offset: Vec2) {
+    let insert = t.insert.xy() - offset;
+    let align_pt = t.align_pt.map(|p| p.xy() - offset);
+    if !all_finite(&[insert.x, insert.y, t.height, t.width_factor, t.rotation, t.oblique])
+        || align_pt.is_some_and(|p| !p.x.is_finite() || !p.y.is_finite())
+    {
         return;
     }
     let height = if t.height > 1e-6 { t.height } else { 2.5 };
     let wf = if t.width_factor > 1e-6 { t.width_factor } else { 1.0 };
-    let size_y = (height / cap_ratio).max(1e-4);
-    let angle_deg = normalize_deg(t.rotation.to_degrees());
     let content = sanitize_jww_text_line(&t.value);
+    let (h, v) = to_font_align(t.halign, t.valign);
+    let raw_params = TextParams {
+        insert,
+        align_pt,
+        height,
+        rotation: t.rotation,
+        width_factor: wf,
+        oblique: t.oblique,
+        h,
+        v,
+        backwards: t.backwards,
+        upside_down: t.upside_down,
+    };
+    // Resolve two-point Aligned/Fit dimensions and convert any justification (MC, BC, ML, etc.)
+    // into JWW's bottom-left baseline origin using the exported font's metrics.
+    let fitted = cadcraft_fonts::fit_params(target_font, &content, &raw_params);
+    let eff_height = if fitted.height.is_finite() && fitted.height > 1e-6 { fitted.height } else { height };
+    let eff_wf = if fitted.width_factor.is_finite() && fitted.width_factor > 1e-6 { fitted.width_factor } else { wf };
+    let eff_rot = if fitted.rotation.is_finite() { fitted.rotation } else { 0.0 };
+    let start = cadcraft_fonts::baseline_start(target_font, &content, &fitted);
+    if !all_finite(&[start.x, start.y, eff_height, eff_wf, eff_rot]) {
+        return;
+    }
+    let size_y = (eff_height / cap_ratio).max(1e-4);
+    let angle_deg = normalize_deg(eff_rot.to_degrees());
     let cells = text_cell_width(&content);
-    let measured = if content.is_empty() { 0.0 } else { cadcraft_fonts::text_width(target_font, &content, height, wf) };
-    let span = if measured.is_finite() && measured > 1e-6 { measured } else { (size_y * wf * cells.max(1.0)).max(1e-3) };
-    let size_x = if target_font.is_outline() || cells <= 0.0 { (size_y * wf).max(1e-4) } else { (span / cells).max(1e-4) };
+    let measured = if content.is_empty() { 0.0 } else { cadcraft_fonts::text_width(target_font, &content, eff_height, eff_wf) };
+    let span = if measured.is_finite() && measured > 1e-6 { measured } else { (size_y * eff_wf * cells.max(1.0)).max(1e-3) };
+    let size_x = if target_font.is_outline() || cells <= 0.0 { (size_y * eff_wf).max(1e-4) } else { (span / cells).max(1e-4) };
     push_single_text(dest, base, SingleText { start, size_x, size_y, span, angle_deg, font_name, content });
 }
 
-fn push_mtext(
-    dest: &mut Vec<JwwEntity>,
-    base: EntityBase,
-    mt: &MText,
-    font_name: &str,
-    target_font: &TextFont,
-    cap_ratio: f64,
-    offset: Vec2,
-) {
+fn push_mtext(dest: &mut Vec<JwwEntity>, base: EntityBase, mt: &MText, font_name: &str, target_font: &TextFont, cap_ratio: f64, offset: Vec2) {
     let origin = mt.insert.xy() - offset;
     if !all_finite(&[origin.x, origin.y, mt.height, mt.rotation, mt.line_spacing]) {
         return;
@@ -638,18 +666,32 @@ fn push_mtext(
     let (sin_a, cos_a) = mt.rotation.sin_cos();
     let step = height * (5.0 / 3.0) * mt.line_spacing.clamp(0.5, 4.0);
     let plain = cadcraft_fonts::plain_mtext(&mt.contents);
-    for (idx, line) in plain.split('\n').enumerate() {
-        let content = sanitize_jww_text_line(line);
+    let lines: Vec<String> = plain.split('\n').map(sanitize_jww_text_line).collect();
+    let line_count = lines.len().max(1);
+    let total_height = height + (line_count - 1) as f64 * step;
+    let attach = mt.attach.clamp(1, 9);
+    let v_row = (attach - 1) / 3; // 0 = Top, 1 = Middle, 2 = Bottom
+    let h_col = (attach - 1) % 3; // 0 = Left, 1 = Center, 2 = Right
+    let top_y = match v_row {
+        1 => total_height * 0.5,
+        2 => total_height,
+        _ => 0.0,
+    };
+    for (idx, content) in lines.into_iter().enumerate() {
         if content.is_empty() {
             continue;
         }
-        // Step down along local -Y for each line of MTEXT.
-        let dy = -(idx as f64) * step - height;
-        let pos = Vec2::new(origin.x - dy * sin_a, origin.y + dy * cos_a);
         let cells = text_cell_width(&content);
         let measured = cadcraft_fonts::text_width(target_font, &content, height, 1.0);
         let span = if measured.is_finite() && measured > 1e-6 { measured } else { (size_y * cells.max(1.0)).max(1e-3) };
         let size_x = if target_font.is_outline() || cells <= 0.0 { size_y } else { (span / cells).max(1e-4) };
+        let dx = match h_col {
+            1 => -span * 0.5,
+            2 => -span,
+            _ => 0.0,
+        };
+        let dy = top_y - (idx as f64) * step - height;
+        let pos = Vec2::new(origin.x + dx * cos_a - dy * sin_a, origin.y + dx * sin_a + dy * cos_a);
         push_single_text(dest, base, SingleText { start: pos, size_x, size_y, span, angle_deg, font_name, content });
     }
 }

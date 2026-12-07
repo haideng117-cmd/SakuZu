@@ -105,6 +105,9 @@ pub struct PdfOptions {
     /// Plot objects with their transparency (PDF alpha). `None` = the page setup's "Plot
     /// transparency" (off for model space).
     pub plot_transparency: Option<bool>,
+    /// Scale object lineweights proportionally when plotting onto a different sheet size than the
+    /// drawing's reference sheet (`None` = true by default).
+    pub scale_lineweights: Option<bool>,
 }
 
 impl Default for PdfOptions {
@@ -129,6 +132,7 @@ impl Default for PdfOptions {
             margins: None,
             hyperlinks: true,
             plot_transparency: None,
+            scale_lineweights: None,
         }
     }
 }
@@ -165,6 +169,7 @@ impl PdfOptions {
             margins: margins(v.get("margins")),
             hyperlinks: v.get("hyperlinks").and_then(Value::as_bool).unwrap_or(true),
             plot_transparency: v.get("plotTransparency").and_then(Value::as_bool),
+            scale_lineweights: v.get("scaleLineweights").and_then(Value::as_bool),
         }
     }
 }
@@ -245,6 +250,7 @@ pub fn plot_noted(d: &Drawing, space: &Space, opts: &Value) -> Result<(Vec<u8>, 
                 let mut po = PdfOptions::from_json(&serde_json::json!({
                     "paper": pg.get("paper"), "landscape": pg.get("landscape"), "scale": pg.get("scale"),
                     "plotStyleTable": opts.get("plotStyleTable"), "lineweights": opts.get("lineweights"),
+                    "scaleLineweights": opts.get("scaleLineweights"),
                     "margins": opts.get("margins"), "text": opts.get("text"),
                 }));
                 po.window = Some(w);
@@ -617,6 +623,7 @@ fn sheet(d: &Drawing, space: &Space, o: &PdfOptions, links_to: &[(Handle, String
     };
     // Plot style ends, joins and fill patterns at the plot scale (a layout's are already drawn).
     let mut list = list;
+    scale_sheet_lineweights(&mut list, d, space, &b, &sheet, o.scale_lineweights);
     cadcraft_render::pen::apply(&mut list, map.s * unit_mm);
     let media = sheet.size * k;
     let clip_pt = if placed { Bounds2::new(sheet.printable.min * k, sheet.printable.max * k) } else { Bounds2::new(Vec2::ZERO, media) };
@@ -632,6 +639,74 @@ fn sheet(d: &Drawing, space: &Space, o: &PdfOptions, links_to: &[(Handle, String
     }
     let links = links(&list, &map, &clip_pt, links_to);
     Ok(SheetPage { media, list, map, clip_pt, layers, links, label: sheet_name(space) })
+}
+
+/// Scale `list` stroke widths proportionally when a drawing is plotted onto a smaller (or, for
+/// explicit sheet setups such as JWW or layouts, larger) sheet than its reference paper size.
+pub(crate) fn scale_sheet_lineweights(
+    list: &mut cadcraft_render::DisplayList,
+    d: &Drawing,
+    space: &Space,
+    plotted_bounds: &Bounds2,
+    target_sheet: &Sheet,
+    scale_opt: Option<bool>,
+) {
+    if scale_opt == Some(false) {
+        return;
+    }
+    let target_mm = target_sheet.size * target_sheet.unit_mm;
+    let (target_long, target_short) = (target_mm.x.max(target_mm.y), target_mm.x.min(target_mm.y));
+    if !(target_long.is_finite() && target_short.is_finite() && target_short > 0.0) {
+        return;
+    }
+
+    let (ref_long, ref_short, allow_upscale) = match space.layout() {
+        Some(name) => {
+            let Some(l) = d.layout(name) else { return };
+            let u = paper::page_unit_mm(d, &l.page);
+            let s = Sheet::from_page(&l.page, u);
+            let mm = s.size * s.unit_mm;
+            (mm.x.max(mm.y), mm.x.min(mm.y), true)
+        }
+        None => {
+            if let Some(m) = d.model_page.as_ref().filter(|m| m.explicit_model_paper && m.width_mm > 0.0 && m.height_mm > 0.0) {
+                (m.width_mm.max(m.height_mm), m.width_mm.min(m.height_mm), true)
+            } else if paper::metric_length_unit(d) && !plotted_bounds.is_empty() {
+                let (bw, bh) = (plotted_bounds.width(), plotted_bounds.height());
+                let (blong, bshort) = (bw.max(bh), bw.min(bh));
+                let iso_sheets: [(f64, f64); 5] = [
+                    (297.0, 210.0),  // A4
+                    (420.0, 297.0),  // A3
+                    (594.0, 420.0),  // A2
+                    (841.0, 594.0),  // A1
+                    (1189.0, 841.0), // A0
+                ];
+                if let Some(&(pw, ph)) = iso_sheets.iter().find(|&&(pw, ph)| blong <= pw * 1.03 && bshort <= ph * 1.03) {
+                    (pw, ph, false)
+                } else {
+                    return;
+                }
+            } else {
+                return;
+            }
+        }
+    };
+
+    if !(ref_long.is_finite() && ref_short.is_finite() && ref_short > 0.0) {
+        return;
+    }
+    let mut factor = (target_long / ref_long).min(target_short / ref_short);
+    if !allow_upscale {
+        factor = factor.min(1.0);
+    }
+    if !factor.is_finite() || factor <= 0.0 || (factor - 1.0).abs() <= 0.02 {
+        return;
+    }
+    for prim in &mut list.prims {
+        if prim.lw > 0.0 {
+            prim.lw = ((f64::from(prim.lw) * factor) as f32).max(0.01);
+        }
+    }
 }
 
 /// Source and destination origins for the shared model-space PDF/PNG placement behavior.

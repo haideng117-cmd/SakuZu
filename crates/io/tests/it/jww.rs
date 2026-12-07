@@ -395,11 +395,7 @@ fn jww_text_metrics_convert_em_to_cap_height_and_roundtrip() {
         if let cadcraft_fonts::TextFont::Outline(ref face) = resolved {
             let ratio = cadcraft_fonts::ttf::cap_ratio(face).expect("valid cap ratio");
             let expected_h = size_y * ratio;
-            assert!(
-                (text.height - expected_h).abs() < 1e-4,
-                "cap-height conversion for {content:?}: expected {expected_h}, got {}",
-                text.height
-            );
+            assert!((text.height - expected_h).abs() < 1e-4, "cap-height conversion for {content:?}: expected {expected_h}, got {}", text.height);
         }
     }
 
@@ -423,7 +419,250 @@ fn jww_text_metrics_convert_em_to_cap_height_and_roundtrip() {
 }
 
 #[test]
+fn jww_justified_japanese_text_stays_centered_after_roundtrip() {
+    use cadcraft_fonts::{Align as FontAlign, TextFont, TextParams, VAlign as FontVAlign};
+
+    let mut d = Drawing::new_metric();
+    let cases: [(&str, f64, f64, f64, f64, HAlign, VAlign); 6] = [
+        ("ルータ(RTX830)", 100.0, 50.0, 3.0, 0.0, HAlign::Center, VAlign::Middle),
+        ("9号放水門 安全設備図", 210.0, 150.0, 5.0, 0.0, HAlign::Center, VAlign::Middle),
+        ("下部中央テスト", 100.0, 20.0, 3.0, 0.0, HAlign::Center, VAlign::Bottom),
+        ("左中央テスト", 20.0, 50.0, 3.0, 0.0, HAlign::Left, VAlign::Middle),
+        ("右中央テスト", 180.0, 50.0, 3.0, 0.0, HAlign::Right, VAlign::Middle),
+        ("回転中央テスト", 50.0, 120.0, 3.0, PI / 2.0, HAlign::Center, VAlign::Middle),
+    ];
+    for &(label, x, y, h, rot, halign, valign) in &cases {
+        d.add(
+            &Space::Model,
+            Common::default(),
+            EntityKind::Text(Text {
+                insert: Vec3::new(x, y, 0.0),
+                align_pt: Some(Vec3::new(x, y, 0.0)),
+                height: h,
+                value: label.into(),
+                rotation: rot,
+                width_factor: 1.0,
+                oblique: 0.0,
+                style: "Standard".into(),
+                halign,
+                valign,
+                backwards: false,
+                upside_down: false,
+            }),
+        )
+        .unwrap();
+    }
+    // Also verify centered MTEXT (attach = 5: Middle-Center).
+    d.add(
+        &Space::Model,
+        Common::default(),
+        EntityKind::MText(MText {
+            insert: Vec3::new(150.0, 80.0, 0.0),
+            height: 3.0,
+            width: 60.0,
+            attach: 5,
+            rotation: 0.0,
+            style: "Standard".into(),
+            contents: "中央MTEXT".into(),
+            line_spacing: 1.0,
+            line_spacing_exact: false,
+            columns: None,
+            background: None,
+        }),
+    )
+    .unwrap();
+
+    let (bytes, _notes) = cadcraft_io::write_framed_noted(&d, "justified.jww", None).expect("write justified jww");
+    let back = cadcraft_io::read(&bytes, "justified.jww").expect("re-read justified jww");
+
+    let text_box_center = |drawing: &Drawing, t: &Text| -> Vec2 {
+        let font_name = drawing.text_style(&t.style).map(|s| s.font.as_str()).unwrap_or("");
+        let font = TextFont::resolve(font_name);
+        let (h, v) = (
+            match t.halign {
+                HAlign::Left => FontAlign::Left,
+                HAlign::Center => FontAlign::Center,
+                HAlign::Right => FontAlign::Right,
+                HAlign::Aligned => FontAlign::Aligned,
+                HAlign::Middle => FontAlign::Middle,
+                HAlign::Fit => FontAlign::Fit,
+            },
+            match t.valign {
+                VAlign::Baseline => FontVAlign::Baseline,
+                VAlign::Bottom => FontVAlign::Bottom,
+                VAlign::Middle => FontVAlign::Middle,
+                VAlign::Top => FontVAlign::Top,
+            },
+        );
+        let params = TextParams {
+            insert: t.insert.xy(),
+            align_pt: t.align_pt.map(|p| p.xy()),
+            height: t.height,
+            rotation: t.rotation,
+            width_factor: t.width_factor,
+            oblique: t.oblique,
+            h,
+            v,
+            backwards: t.backwards,
+            upside_down: t.upside_down,
+        };
+        let start = cadcraft_fonts::baseline_start(&font, &t.value, &params);
+        let w = cadcraft_fonts::text_width(&font, &t.value, t.height, t.width_factor);
+        let mid_local = Vec2::new(w * 0.5, t.height * 0.5).rotate(t.rotation);
+        start + mid_local
+    };
+
+    for &(label, x, y, h, rot, halign, valign) in &cases {
+        let orig = d
+            .model
+            .iter()
+            .find_map(|e| match &e.kind {
+                EntityKind::Text(t) if t.value == label => Some(t),
+                _ => None,
+            })
+            .expect("orig text");
+        let reloaded = back
+            .model
+            .iter()
+            .find_map(|e| match &e.kind {
+                EntityKind::Text(t) if t.value == label => Some(t),
+                _ => None,
+            })
+            .expect("reloaded text");
+
+        let reloaded_font = TextFont::resolve(back.text_style(&reloaded.style).map(|s| s.font.as_str()).unwrap_or(""));
+        let reloaded_w = cadcraft_fonts::text_width(&reloaded_font, &reloaded.value, reloaded.height, reloaded.width_factor);
+        let reloaded_center = text_box_center(&back, reloaded);
+
+        match (halign, valign) {
+            (HAlign::Center, VAlign::Middle) => {
+                // Visual center must match target (x, y) and pre-save center within 0.5 mm.
+                let orig_center = text_box_center(&d, orig);
+                assert!(
+                    (orig_center.x - x).abs() < 1e-6 && (orig_center.y - y).abs() < 1e-6,
+                    "{label}: pre-save center expected ({x}, {y}), got {orig_center:?}"
+                );
+                assert!(
+                    (reloaded_center.x - x).abs() < 0.5 && (reloaded_center.y - y).abs() < 0.5,
+                    "{label} (rot={rot:.2}): reloaded center {reloaded_center:?} drifted from ({x}, {y})"
+                );
+            }
+            (HAlign::Center, VAlign::Bottom) => {
+                assert!((reloaded_center.x - x).abs() < 0.5, "{label}: BC horizontal center {} drifted from {x}", reloaded_center.x);
+                assert!(reloaded.insert.y > y, "{label}: BC baseline {} should sit above bottom anchor {y}", reloaded.insert.y);
+            }
+            (HAlign::Left, VAlign::Middle) => {
+                assert!(
+                    (reloaded.insert.x - x).abs() < 0.5 && (reloaded_center.y - y).abs() < 0.5,
+                    "{label}: ML left/middle ({}, {}) drifted from ({x}, {y})",
+                    reloaded.insert.x,
+                    reloaded_center.y
+                );
+            }
+            (HAlign::Right, VAlign::Middle) => {
+                let right_x = reloaded.insert.x + reloaded_w;
+                assert!(
+                    (right_x - x).abs() < 0.5 && (reloaded_center.y - y).abs() < 0.5,
+                    "{label}: MR right/middle ({right_x}, {}) drifted from ({x}, {y})",
+                    reloaded_center.y
+                );
+            }
+            _ => {}
+        }
+        assert!((reloaded.height - h).abs() < 1e-3, "{label}: height changed from {h} to {}", reloaded.height);
+    }
+
+    let mtext_reloaded = back
+        .model
+        .iter()
+        .find_map(|e| match &e.kind {
+            EntityKind::Text(t) if t.value == "中央MTEXT" => Some(t),
+            _ => None,
+        })
+        .expect("reloaded centered MTEXT");
+    let mtext_center = text_box_center(&back, mtext_reloaded);
+    assert!((mtext_center.x - 150.0).abs() < 0.5 && (mtext_center.y - 80.0).abs() < 0.5, "MC MTEXT center {mtext_center:?} drifted from (150, 80)");
+}
+
+#[test]
 fn jww_invalid_bytes_return_format_error() {
     let err = cadcraft_io::read(b"not a jww file", "broken.jww").unwrap_err();
     assert!(err.to_string().contains("JWW"), "{err}");
+}
+
+#[test]
+fn jww_paper_size_preserved_and_pdf_lineweights_scale_with_sheet() {
+    let mut jww = JwwWriteDocument::default();
+    jww.options.paper_size = 1; // ISO A1 (841 x 594 mm landscape)
+    let ln = jww.add_line(Coord2D::new(-400.0, -270.0), Coord2D::new(400.0, 270.0));
+    ln.base.pen_width = 50; // 0.50 mm (1/100 mm SXF entity width, even in default Dot header)
+    let sxf_ln = jww.add_line(Coord2D::new(-400.0, 0.0), Coord2D::new(400.0, 0.0));
+    sxf_ln.base.pen_color = 101; // SXF extended pen 101 (template width = 18 -> 0.18 mm, not 18 dots)
+    sxf_ln.base.pen_width = 0;
+    let bytes = to_jww_bytes(&jww).expect("serialize A1 JWW");
+
+    let d = cadcraft_io::read(&bytes, "sheet_a1.jww").expect("read A1 JWW");
+    let lws: Vec<_> = d.model.iter().map(|e| e.common.lineweight).collect();
+    assert_eq!(
+        lws,
+        vec![cadcraft_doc::Lineweight::Mm100(50), cadcraft_doc::Lineweight::Mm100(18)],
+        "expected 0.50 mm and 0.18 mm SXF lineweights without 300-dpi dot inflation"
+    );
+
+    // 1. Default model-space PDF plot uses the JWW header's A1 landscape sheet (841 x 594 mm).
+    let pdf_a1 = crate::pdf_read::read(
+        &cadcraft_io::plotter::plot(&d, &Space::Model, &serde_json::json!({"compress": false})).unwrap(),
+    );
+    let pt_per_mm = 72.0 / 25.4;
+    let [_, _, w_pt, h_pt] = pdf_a1.pages[0].media;
+    assert!(
+        ((w_pt - 841.0 * pt_per_mm).abs() < 0.5 && (h_pt - 594.0 * pt_per_mm).abs() < 0.5),
+        "expected A1 landscape media box, got {w_pt} x {h_pt} pt"
+    );
+
+    // Extract first `w` (stroke width) operator value from uncompressed PDF content stream.
+    let first_stroke_pt = |content: &str| -> f64 {
+        let tokens: Vec<&str> = content.split_whitespace().collect();
+        for win in tokens.windows(2) {
+            if win[1] == "w"
+                && let Ok(val) = win[0].parse::<f64>()
+                && val > 0.05
+            {
+                return val;
+            }
+        }
+        panic!("no stroke width operator found in PDF content: {content}");
+    };
+
+    let lw_a1 = first_stroke_pt(pdf_a1.content());
+    let expected_a1_pt = 0.50 * pt_per_mm;
+    assert!((lw_a1 - expected_a1_pt).abs() < 0.05, "A1 stroke pt {lw_a1} vs {expected_a1_pt}");
+
+    // 2. Plotting the A1 JWW onto A3 scales lineweight proportionally (~420/841 = 0.4994x).
+    let pdf_a3_scaled = crate::pdf_read::read(
+        &cadcraft_io::plotter::plot(
+            &d,
+            &Space::Model,
+            &serde_json::json!({"paper": "A3", "landscape": true, "compress": false}),
+        )
+        .unwrap(),
+    );
+    let lw_a3_scaled = first_stroke_pt(pdf_a3_scaled.content());
+    let expected_a3_pt = expected_a1_pt * (297.0 / 594.0);
+    assert!(
+        (lw_a3_scaled - expected_a3_pt).abs() < 0.05,
+        "A3 scaled stroke pt {lw_a3_scaled} vs {expected_a3_pt}"
+    );
+
+    // 3. Explicit `scaleLineweights: false` preserves physical 0.50 mm width on A3.
+    let pdf_a3_fixed = crate::pdf_read::read(
+        &cadcraft_io::plotter::plot(
+            &d,
+            &Space::Model,
+            &serde_json::json!({"paper": "A3", "landscape": true, "scaleLineweights": false, "compress": false}),
+        )
+        .unwrap(),
+    );
+    let lw_a3_fixed = first_stroke_pt(pdf_a3_fixed.content());
+    assert!((lw_a3_fixed - expected_a1_pt).abs() < 0.05, "A3 unscaled stroke pt {lw_a3_fixed} vs {expected_a1_pt}");
 }

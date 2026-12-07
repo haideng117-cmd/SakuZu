@@ -11,7 +11,7 @@ use std::sync::Arc as StdArc;
 use cadcraft_color::{Color, Rgb};
 use cadcraft_doc::{
     Arc as DocArc, Block as DocBlock, Circle, Common, Drawing, Ellipse, Entity as DocEntity, EntityKind, HAlign, Hatch, HatchLoop, Image, Insert,
-    Layer, Line, Linetype, Lineweight, Point, Raster, Solid, Space, Text, TextStyle, VAlign,
+    Layer, Line, Linetype, Lineweight, PageSetup, Point, Raster, Solid, Space, Text, TextStyle, VAlign,
 };
 use cadcraft_fonts::TextFont;
 use cadcraft_geom::{PolyVertex, Vec2, Vec3};
@@ -36,6 +36,7 @@ const MAX_ENTITIES: usize = 2_000_000;
 pub fn read(bytes: &[u8]) -> Result<Drawing> {
     let parsed = parse_document_with_diagnostics(bytes).map_err(|e| IoError::Format(format!("JWW: {e}")))?;
     let mut reader = JwwReader::new(&parsed.document);
+    reader.load_paper_setup(&parsed.document);
     reader.load_linetypes(&parsed.document);
     reader.load_images(&parsed.document.images);
     reader.load_layers(&parsed.document);
@@ -78,6 +79,33 @@ impl JwwReader {
             embedded_rasters: HashMap::new(),
             style_fonts: HashMap::new(),
             stats: ReadStats::default(),
+        }
+    }
+
+    fn load_paper_setup(&mut self, doc: &JwwDocument) {
+        let (paper, width_mm, height_mm) = jww_paper_dimensions(doc.header.paper_size);
+        let setup = PageSetup {
+            paper: paper.clone(),
+            width_mm,
+            height_mm,
+            margins_mm: [5.0; 4],
+            landscape: true,
+            plot_area: "extents".into(),
+            scale_to_fit: true,
+            center: true,
+            lineweights: true,
+            paper_mm: Some(true),
+            explicit_model_paper: true,
+            ..PageSetup::default()
+        };
+        self.drawing.model_page = Some(setup);
+        if let Some(layout) = self.drawing.layouts.by_name_mut("Layout1") {
+            layout.page.paper = paper;
+            layout.page.width_mm = width_mm;
+            layout.page.height_mm = height_mm;
+            layout.page.margins_mm = [5.0; 4];
+            layout.page.landscape = true;
+            layout.page.paper_mm = Some(true);
         }
     }
 
@@ -261,7 +289,8 @@ impl JwwReader {
         let style = self.ensure_text_style(&text.font_name);
         let (font, cap_ratio) = self.resolved_style_font(&style);
         let (height, width_factor) = compute_text_metrics(text, &font, cap_ratio);
-        let common = self.common_from_base(&text.base, None);
+        // JWW reuses `m_nPenWidth` on text records for dimension-text bitflags, not lineweight.
+        let common = self.common_from_base(&EntityBase { pen_width: 0, ..text.base }, None);
         vec![(
             common,
             EntityKind::Text(Text {
@@ -298,7 +327,8 @@ impl JwwReader {
         let uy = (width / px_w) * sin_a;
         let vx = -(height / px_h) * sin_a;
         let vy = (height / px_h) * cos_a;
-        let common = self.common_from_base(&text.base, None);
+        // JWW reuses `m_nPenWidth` on text records for dimension-text bitflags, not lineweight.
+        let common = self.common_from_base(&EntityBase { pen_width: 0, ..text.base }, None);
         vec![(
             common,
             EntityKind::Image(Image {
@@ -440,15 +470,21 @@ impl JwwReader {
     }
 
     fn resolve_lineweight(&self, pen_width: u16, pen_color: u16) -> Lineweight {
-        if pen_width > 0 {
-            let mm100 = match &self.pens {
-                Some(pens) if pens.width_unit == ezjww_core::WidthUnit::Dot => {
-                    let dpi = f64::from(pens.printer_dpi.unwrap_or(300));
-                    (f64::from(pen_width) * 25.4 / dpi * 100.0).round() as u16
-                }
-                _ => pen_width,
-            };
-            return Lineweight::Mm100(mm100.min(211));
+        let is_dot_mode = self.pens.as_ref().is_some_and(|p| p.width_unit == ezjww_core::WidthUnit::Dot);
+        // Entity `pen_width` (`m_nPenWidth`, added in JWW v3.51 for SXF) is in 1/100 mm when set;
+        // in legacy dot-mode files `1` means "use the pen color table".
+        if pen_width > u16::from(is_dot_mode) {
+            return Lineweight::Mm100(pen_width.min(211));
+        }
+        // Extended SXF pen colors (`100..=356`, "SXF対応拡張線色") always store `PrinterPen::width`
+        // in 1/100 mm even when `m_nMaxDrawWid > 0` (`WidthUnit::Dot` for basic pens `1..=9`).
+        if (100..=356).contains(&pen_color) {
+            if let Some(w) = self.pens.as_ref().and_then(|p| p.printer_pen(pen_color)).map(|pen| pen.width)
+                && w > 0
+            {
+                return Lineweight::Mm100(w.min(211) as u16);
+            }
+            return Lineweight::Default;
         }
         if let Some(mm) = self.pens.as_ref().and_then(|p| p.printer_width_mm(pen_color))
             && mm.is_finite()
@@ -513,6 +549,20 @@ impl JwwReader {
             let n = self.stats.invalid_entities;
             self.drawing.read_notes.push(format!("JWW: {n} entity/entities had non-finite or invalid geometry and were skipped"));
         }
+    }
+}
+
+fn jww_paper_dimensions(code: u32) -> (String, f64, f64) {
+    match code {
+        0 | 12..=14 => ("ISO A0 (841.00 x 1189.00 MM)".into(), 841.0, 1189.0),
+        1 => ("ISO A1 (594.00 x 841.00 MM)".into(), 594.0, 841.0),
+        2 => ("ISO A2 (420.00 x 594.00 MM)".into(), 420.0, 594.0),
+        4 => ("ISO A4 (210.00 x 297.00 MM)".into(), 210.0, 297.0),
+        8 => ("User (1189.00 x 1682.00 MM)".into(), 1189.0, 1682.0),
+        9 => ("User (1682.00 x 2378.00 MM)".into(), 1682.0, 2378.0),
+        10 => ("User (2378.00 x 3364.00 MM)".into(), 2378.0, 3364.0),
+        11 => ("User (3364.00 x 4756.00 MM)".into(), 3364.0, 4756.0),
+        _ => ("ISO A3 (297.00 x 420.00 MM)".into(), 297.0, 420.0),
     }
 }
 
