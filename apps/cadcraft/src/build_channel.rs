@@ -14,7 +14,7 @@ pub fn is_nightly_version(version: &str) -> bool {
         && parts[3].strip_prefix('g').is_some_and(|sha| sha.len() == 12 && sha.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
 }
 pub fn windows_icon_path(nightly: bool) -> &'static str {
-    if nightly { "../../assets/app-icon/cadcraft-nightly.ico" } else { "../../assets/app-icon/cadcraft.ico" }
+    if nightly { "../../assets/app-icon/sakuzu-nightly.ico" } else { "../../assets/app-icon/sakuzu.ico" }
 }
 
 #[cfg(test)]
@@ -22,8 +22,8 @@ mod tests {
     use super::*;
     #[test]
     fn windows_resource_uses_the_flavor_specific_icon_without_changing_stable() {
-        assert_eq!(windows_icon_path(false), "../../assets/app-icon/cadcraft.ico");
-        assert_eq!(windows_icon_path(true), "../../assets/app-icon/cadcraft-nightly.ico");
+        assert_eq!(windows_icon_path(false), "../../assets/app-icon/sakuzu.ico");
+        assert_eq!(windows_icon_path(true), "../../assets/app-icon/sakuzu-nightly.ico");
     }
 
     #[test]

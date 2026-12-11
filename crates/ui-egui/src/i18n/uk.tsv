@@ -1,6 +1,6 @@
-# CADCraft Ukrainian interface catalog — original translations by @dmatviichuk.
+# SakuZu Ukrainian interface catalog — original translations by @dmatviichuk.
 # License: MIT OR Apache-2.0 (the repository LICENSE-MIT and LICENSE-APACHE).
-# Written from CADCraft's English strings; no proprietary translations were copied.
+# Written from SakuZu's English strings; no proprietary translations were copied.
 # UTF-8: context<TAB>English source<TAB>Ukrainian translation.
 # Empty context = ordinary label; @plural = one|few|many forms with {n}.
 # Keep command IDs, keywords, technology/product names and user data unchanged.
@@ -52,7 +52,7 @@
 	> Greater than	> Більше ніж
 	A variable name starts with a letter and has only letters, digits and _	Ім'я змінної починається з літери й містить лише літери, цифри та _
 	About	Про програму
-	About CADCraft	Про CADCraft
+	About SakuZu	Про SakuZu
 	Absolute	Абсолютні
 	Add Leader	Додати виноску
 	Additional angles	Додаткові кути
@@ -115,7 +115,7 @@
 	ByBlock	За блоком
 	ByColor	За кольором
 	ByLayer	За шаром
-	CADCraft Help	Довідка CADCraft
+	SakuZu Help	Довідка SakuZu
 	Cancel	Скасувати
 	Cartesian (x, y)	Декартові (x, y)
 	Center	Центр
@@ -724,7 +724,7 @@
 	Quick Select...	Швидкий вибір...
 	QuickCalc	Калькулятор
 	QuickCalc Pick	Вибір для калькулятора
-	Quit CADCraft	Вийти з CADCraft
+	Quit SakuZu	Вийти з SakuZu
 	Radius	Радіус
 	Raster Image	Растрове зображення
 	Ray	Промінь
@@ -959,7 +959,7 @@
 # Options dialog (OPTIONS).
 	A drawing opened from a file keeps that file's format.	Креслення, відкрите з файлу, зберігає формат цього файлу.
 	An array that would create more objects than this is refused.	Масив, що створив би більше об'єктів, буде відхилено.
-	CADCraft keeps these preferences, object snap modes and drafting toggles for your user account and restores them when it starts.	CADCraft зберігає ці параметри, режими об'єктної прив'язки та перемикачі креслення для вашого облікового запису й відновлює їх під час запуску.
+	SakuZu keeps these preferences, object snap modes and drafting toggles for your user account and restores them when it starts.	SakuZu зберігає ці параметри, режими об'єктної прив'язки та перемикачі креслення для вашого облікового запису й відновлює їх під час запуску.
 	Changes apply at once and are kept for next time.	Зміни застосовуються одразу й зберігаються на наступний раз.
 	Command line history	Історія командного рядка
 	Copy as JSON	Копіювати як JSON
@@ -1234,7 +1234,7 @@
 @plural	{n} contributor	{n} учасник|{n} учасники|{n} учасників
 	Drawing as bytes	Креслення як байти
 	Services	Служби
-	Hide CADCraft	Приховати CADCraft
+	Hide SakuZu	Приховати SakuZu
 	Hide Others	Приховати інші
 	Accessibility	Спеціальні можливості
 	Show System Cursor	Показувати системний курсор
@@ -1377,7 +1377,7 @@
 	More than {n} aliases.	Понад {n} псевдонімів.
 	Alias file: {file}	Файл псевдонімів: {file}
 	No alias file loaded. REINIT replaces these aliases with a file's.	Файл псевдонімів не завантажено. REINIT замінює ці псевдоніми псевдонімами з файлу.
-	Aliases are saved in your CADCraft profile and survive restarts.	Псевдоніми зберігаються в профілі CADCraft і не зникають після перезапуску.
+	Aliases are saved in your SakuZu profile and survive restarts.	Псевдоніми зберігаються в профілі SakuZu і не зникають після перезапуску.
 	Alias	Псевдонім
 	Command	Команда
 	overrides built-in	замінює вбудований
@@ -1393,7 +1393,7 @@
 	Customize	Налаштування інтерфейсу
 	Edit Command Aliases (PGP)...	Редагувати псевдоніми команд (PGP)...
 	Check for Updates…	Перевірити оновлення…
-	CADCraft is up to date.	Встановлено найновішу версію CADCraft.
+	SakuZu is up to date.	Встановлено найновішу версію SakuZu.
 	Could not check for updates.	Не вдалося перевірити оновлення.
 	Edit Reference	Редагування посилання
 	Saving writes {file}	Збереження записує {file}
@@ -1449,8 +1449,8 @@
 	Replaces the shortcut of {commands}	Замінює комбінацію клавіш команди: {commands}
 	Needs Ctrl, Alt or a function key	Потрібна клавіша Ctrl, Alt або функціональна клавіша
 	Press the keys	Натисніть клавіші
-	Back to CADCraft's shortcut	Повернути комбінацію CADCraft
-	A shortcut you give wins over CADCraft's own. Changes apply at once and are kept for next time.	Ваша комбінація клавіш має перевагу над комбінацією CADCraft. Зміни застосовуються одразу й зберігаються.
+	Back to SakuZu's shortcut	Повернути комбінацію SakuZu
+	A shortcut you give wins over SakuZu's own. Changes apply at once and are kept for next time.	Ваша комбінація клавіш має перевагу над комбінацією SakuZu. Зміни застосовуються одразу й зберігаються.
 	Right-Click Customization...	Налаштування правої кнопки...
 	Right-Click Customization	Налаштування правої кнопки
 	Turn on time-sensitive right-click	Увімкнути залежне від часу клацання правою кнопкою
@@ -1468,8 +1468,8 @@
 	ENTER	Клавіша Enter
 	Shortcut Menu: always enabled	Контекстне меню: завжди
 	Shortcut Menu: enabled when command options are present	Контекстне меню: коли команда має параметри
-	Check for updates when CADCraft starts	Перевіряти оновлення під час запуску CADCraft
-	Turned off, CADCraft never offers an update on its own; Help ▸ Check for Updates… still looks.	Якщо вимкнено, CADCraft ніколи сам не пропонує оновлення; Довідка ▸ Перевірити оновлення… усе одно перевіряє.
+	Check for updates when SakuZu starts	Перевіряти оновлення під час запуску SakuZu
+	Turned off, SakuZu never offers an update on its own; Help ▸ Check for Updates… still looks.	Якщо вимкнено, SakuZu ніколи сам не пропонує оновлення; Довідка ▸ Перевірити оновлення… усе одно перевіряє.
 
 # ArtCraft feature naming
 	Additional Tools	Додаткові інструменти

@@ -1,6 +1,6 @@
-# CADCraft Czech interface catalog — original translations by @Losminek (AI-assisted).
+# SakuZu Czech interface catalog — original translations by @Losminek (AI-assisted).
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Written from the meaning of CADCraft English strings; no proprietary translations copied.
+# Written from the meaning of SakuZu English strings; no proprietary translations copied.
 # UTF-8: context<TAB>English source<TAB>Czech translation.
 # @plural = one|few|other forms for integer counts.
 	Apply	Použít
@@ -50,7 +50,7 @@
 	> Greater than	> Větší než
 	A variable name starts with a letter and has only letters, digits and _	Název proměnné začíná písmenem a obsahuje pouze písmena, číslice a _
 	About	O aplikaci
-	About CADCraft	O aplikaci CADCraft
+	About SakuZu	O aplikaci SakuZu
 	Absolute	Absolutní
 	Add Leader	Přidat odkaz
 	Additional angles	Další úhly
@@ -114,7 +114,7 @@
 	ByBlock	Dle bloku
 	ByColor	Dle barvy
 	ByLayer	Dle hladiny
-	CADCraft Help	Nápověda CADCraft
+	SakuZu Help	Nápověda SakuZu
 	Cancel	Zrušit
 	Cartesian (x, y)	Kartézské (x, y)
 	Center	Střed
@@ -726,7 +726,7 @@
 	Quick Select...	Rychlý výběr...
 	QuickCalc	Rychlá kalkulačka
 	QuickCalc Pick	Výběr pro rychlou kalkulačku
-	Quit CADCraft	Ukončit CADCraft
+	Quit SakuZu	Ukončit SakuZu
 	Radius	Poloměr
 	Raster Image	Rastrový obrázek
 	Ray	Polopřímka
@@ -960,7 +960,7 @@
 	Specify insertion point	Určete bod vložení
 	A drawing opened from a file keeps that file's format.	Výkres otevřený ze souboru si zachová formát tohoto souboru.
 	An array that would create more objects than this is refused.	Pole překračující tento počet objektů bude odmítnuto.
-	CADCraft keeps these preferences, object snap modes and drafting toggles for your user account and restores them when it starts.	CADCraft ukládá tyto předvolby, režimy uchopení objektu a přepínače kreslení pro váš uživatelský účet a obnovuje je při spuštění.
+	SakuZu keeps these preferences, object snap modes and drafting toggles for your user account and restores them when it starts.	SakuZu ukládá tyto předvolby, režimy uchopení objektu a přepínače kreslení pro váš uživatelský účet a obnovuje je při spuštění.
 	Changes apply at once and are kept for next time.	Změny se projeví okamžitě a uloží se pro příště.
 	Command line history	Historie příkazového řádku
 	Copy as JSON	Kopírovat jako JSON
@@ -1231,7 +1231,7 @@
 @plural	{n} contributor	{n} přispěvatel|{n} přispěvatelé|{n} přispěvatelů
 	Drawing as bytes	Výkres jako bajty
 	Services	Služby
-	Hide CADCraft	Skrýt CADCraft
+	Hide SakuZu	Skrýt SakuZu
 	Hide Others	Skrýt ostatní
 	Accessibility	Zpřístupnění
 	Show System Cursor	Zobrazit systémový kurzor
@@ -1284,7 +1284,7 @@
 	X	X
 	Y	Y
 	B	B
-	CADCraft	CADCraft
+	SakuZu	SakuZu
 	More toolbar commands	Další příkazy panelu nástrojů
 	Default save version	Výchozí verze formátu pro ukládání
 	Automatic save every	Interval automatického ukládání
@@ -1335,7 +1335,7 @@ menu	Modify	Modifikace
 	More than {n} aliases.	Byl překročen limit {n} aliasů.
 	Alias file: {file}	Soubor aliasů: {file}
 	No alias file loaded. REINIT replaces these aliases with a file's.	Není načten žádný soubor aliasů. Příkaz REINIT nahradí tyto aliasy aliasy ze souboru.
-	Aliases are saved in your CADCraft profile and survive restarts.	Aliasy se ukládají do vašeho profilu CADCraftu a zůstanou zachovány i po restartu.
+	Aliases are saved in your SakuZu profile and survive restarts.	Aliasy se ukládají do vašeho profilu SakuZuu a zůstanou zachovány i po restartu.
 	Alias	Alias
 	Command	Příkaz
 	overrides built-in	nahrazuje vestavěný alias
@@ -1397,7 +1397,7 @@ menu	Modify	Modifikace
 	New and the first drawing at startup use these units unless a default template is set (QNEWTEMPLATE).	Příkaz Nový i první výkres po spuštění používají tyto jednotky, pokud není nastavena výchozí šablona (QNEWTEMPLATE).
 	Units of new drawings	Jednotky nových výkresů
 	Check for Updates…	Zkontrolovat aktualizace…
-	CADCraft is up to date.	CADCraft je aktuální.
+	SakuZu is up to date.	SakuZu je aktuální.
 	Could not check for updates.	Aktualizace se nepodařilo zkontrolovat.
 	Font	Písmo
 	Change	Změnit
@@ -1425,8 +1425,8 @@ menu	Modify	Modifikace
 	Replaces the shortcut of {commands}	Nahradí zkratku pro: {commands}
 	Needs Ctrl, Alt or a function key	Vyžaduje Ctrl, Alt nebo funkční klávesu
 	Press the keys	Stiskněte klávesy
-	Back to CADCraft's shortcut	Vrátit zkratku CADCraftu
-	A shortcut you give wins over CADCraft's own. Changes apply at once and are kept for next time.	Vámi zadaná zkratka má přednost před zkratkou CADCraftu. Změny se projeví okamžitě a uloží se pro příště.
+	Back to SakuZu's shortcut	Vrátit zkratku SakuZuu
+	A shortcut you give wins over SakuZu's own. Changes apply at once and are kept for next time.	Vámi zadaná zkratka má přednost před zkratkou SakuZuu. Změny se projeví okamžitě a uloží se pro příště.
 	Right-Click Customization...	Přizpůsobení pravého tlačítka...
 	Right-Click Customization	Přizpůsobení pravého tlačítka
 	Turn on time-sensitive right-click	Zapnout rozlišování délky stisku pravého tlačítka
@@ -1672,8 +1672,8 @@ menu	Modify	Modifikace
 	Fill angle	Úhel výplně
 	Rotate items	Otočit prvky
 	Select objects first	Nejprve vyberte objekty
-	Check for updates when CADCraft starts	Kontrolovat aktualizace při spuštění CADCraftu
-	Turned off, CADCraft never offers an update on its own; Help ▸ Check for Updates… still looks.	Při vypnuté volbě CADCraft sám žádnou aktualizaci nenabízí; Nápověda ▸ Zkontrolovat aktualizace… ji přesto zkontroluje.
+	Check for updates when SakuZu starts	Kontrolovat aktualizace při spuštění SakuZuu
+	Turned off, SakuZu never offers an update on its own; Help ▸ Check for Updates… still looks.	Při vypnuté volbě SakuZu sám žádnou aktualizaci nenabízí; Nápověda ▸ Zkontrolovat aktualizace… ji přesto zkontroluje.
 	With no command running, a quick click repeats the last command or runs what was typed.	Když neběží žádný příkaz, krátké kliknutí zopakuje poslední příkaz nebo spustí to, co bylo zadáno.
 	Unnamed	Bez názvu
 	Don't Save	Neukládat

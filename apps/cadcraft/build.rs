@@ -10,8 +10,8 @@ mod build_channel;
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=src/build_channel.rs");
-    println!("cargo:rerun-if-changed=../../assets/app-icon/cadcraft.ico");
-    println!("cargo:rerun-if-changed=../../assets/app-icon/cadcraft-nightly.ico");
+    println!("cargo:rerun-if-changed=../../assets/app-icon/sakuzu.ico");
+    println!("cargo:rerun-if-changed=../../assets/app-icon/sakuzu-nightly.ico");
     println!("cargo:rerun-if-env-changed=CADCRAFT_REQUIRE_WINRES");
     println!("cargo:rerun-if-env-changed=CADCRAFT_BUILD_SHA");
     println!("cargo:rerun-if-env-changed=CADCRAFT_BUILD_CHANNEL");
@@ -49,12 +49,12 @@ fn main() {
     }
     let mut res = winresource::WindowsResource::new();
     res.set_icon(build_channel::windows_icon_path(nightly))
-        .set("ProductName", if nightly { "CADCraft Nightly" } else { "CADCraft" })
-        .set("FileDescription", if nightly { "CADCraft Nightly computer-aided design" } else { "CADCraft computer-aided design" })
-        .set("CompanyName", "Learning Machines LLC")
+        .set("ProductName", if nightly { "SakuZu Nightly" } else { "SakuZu" })
+        .set("FileDescription", if nightly { "SakuZu Nightly computer-aided design" } else { "SakuZu computer-aided design" })
+        .set("CompanyName", "SakuZu")
         .set("LegalCopyright", "Copyright (c) 2026 ArtCraft Team and the CADCraft contributors. MIT OR Apache-2.0.")
-        .set("OriginalFilename", "cadcraft.exe")
-        .set("InternalName", "cadcraft");
+        .set("OriginalFilename", "sakuzu.exe")
+        .set("InternalName", "sakuzu");
     if nightly {
         // The Launcher verifies the PE ProductVersion against the exact feed identity, not FileVersion.
         res.set("ProductVersion", &built_version);

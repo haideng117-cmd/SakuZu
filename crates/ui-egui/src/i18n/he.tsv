@@ -1,7 +1,7 @@
-# CADCraft Hebrew (עברית) interface catalog — original translations.
+# SakuZu Hebrew (עברית) interface catalog — original translations.
 # License: MIT OR Apache-2.0 (the repository LICENSE-MIT and LICENSE-APACHE).
-# Written from CADCraft's English strings; no proprietary translations were copied. Most entries
-# come from the Hebrew CADCraft and shared catalogs in storytold/craft-i18n#42 (`locales/he/`);
+# Written from SakuZu's English strings; no proprietary translations were copied. Most entries
+# come from the Hebrew SakuZu and shared catalogs in storytold/craft-i18n#42 (`locales/he/`);
 # the rest were written for this file the same way.
 # Clean room: every entry is written from the plain meaning of the English label in ordinary
 # Hebrew computing and drafting vocabulary (שכבה, בלוק, מידה, קווקוו, פריסה, חלון תצוגה,
@@ -46,10 +46,10 @@
 	>> Expression	>> ביטוי
 	A built-in table: editing it keeps an edited copy in the drawing.	טבלה מובנית: עריכתה שומרת עותק ערוך בשרטוט.
 	A drawing opened from a file keeps that file's format.	שרטוט שנפתח מקובץ שומר על תבנית הקובץ.
-	A shortcut you give wins over CADCraft's own. Changes apply at once and are kept for next time.	קיצור מקלדת שיוגדר גובר על ברירת המחדל של CADCraft. השינויים חלים מיד ונשמרים לפעם הבאה.
+	A shortcut you give wins over SakuZu's own. Changes apply at once and are kept for next time.	קיצור מקלדת שיוגדר גובר על ברירת המחדל של SakuZu. השינויים חלים מיד ונשמרים לפעם הבאה.
 	A variable name starts with a letter and has only letters, digits and _	שם משתנה מתחיל באות ומכיל רק אותיות, ספרות ו-_
 	About	אודות
-	About CADCraft	אודות CADCraft
+	About SakuZu	אודות SakuZu
 	Absolute	מוחלט
 	Accessibility	נגישות
 	Add	הוספה
@@ -67,7 +67,7 @@
 	Add…	הוספה…
 	Alias	כינוי פקודה
 	Alias file: {file}	קובץ כינויי פקודות: {file}
-	Aliases are saved in your CADCraft profile and survive restarts.	כינויי הפקודות נשמרים בפרופיל CADCraft גם לאחר הפעלה מחדש.
+	Aliases are saved in your SakuZu profile and survive restarts.	כינויי הפקודות נשמרים בפרופיל SakuZu גם לאחר הפעלה מחדש.
 	Align	יישור
 	Align Multileaders	יישור קווי הובלה מרובים
 	Align Text	יישור טקסט
@@ -119,7 +119,7 @@
 	Axis, End	ציר, קצה
 	B	B
 	Back	חזרה
-	Back to CADCraft's shortcut	חזרה לקיצור של CADCraft
+	Back to SakuZu's shortcut	חזרה לקיצור של SakuZu
 	Backup copies are off, so the current file will be replaced.	יצירת עותקי גיבוי כבויה, לכן הקובץ הנוכחי יוחלף.
 	Backup copy	עותק גיבוי
 	Base	בסיס
@@ -168,10 +168,10 @@
 	ByBlock	לפי בלוק
 	ByColor	לפי צבע
 	ByLayer	לפי שכבה
-	CADCraft	CADCraft
-	CADCraft Help	עזרה של CADCraft
-	CADCraft is up to date.	CADCraft מעודכן.
-	CADCraft keeps these preferences, object snap modes and drafting toggles for your user account and restores them when it starts.	CADCraft שומרת העדפות אלו, מצבי הצמדה לאובייקטים ומתגי שרטוט עבור חשבון המשתמש ומשחזרת אותם בעת ההפעלה.
+	SakuZu	SakuZu
+	SakuZu Help	עזרה של SakuZu
+	SakuZu is up to date.	SakuZu מעודכן.
+	SakuZu keeps these preferences, object snap modes and drafting toggles for your user account and restores them when it starts.	SakuZu שומרת העדפות אלו, מצבי הצמדה לאובייקטים ומתגי שרטוט עבור חשבון המשתמש ומשחזרת אותם בעת ההפעלה.
 	Calculate rectangle dimensions based on	חישוב מידות מלבן לפי
 	Calibrate	כיול
 	Calibrate 3D Mouse	כיול עכבר תלת-ממדי
@@ -758,7 +758,7 @@
 	Hide All	הסתרת הכול
 	Hide All Constraint Bars	הסתרת כל סרגלי האילוצים
 	Hide All Dynamic Dimensions	הסתרת כל המידות הדינמיות
-	Hide CADCraft	הסתרת CADCraft
+	Hide SakuZu	הסתרת SakuZu
 	Hide Layer List	הסתרת רשימת שכבות
 	Hide Objects	הסתרת אובייקטים
 	Hide Others	הסתרת אחרים
@@ -1159,7 +1159,7 @@
 	Quick Select...	בחירה מהירה...
 	QuickCalc	מחשבון מהיר
 	QuickCalc Pick	בחירה למחשבון מהיר
-	Quit CADCraft	יציאה מ-CADCraft
+	Quit SakuZu	יציאה מ-SakuZu
 	Radius	רדיוס
 	Raster Image	תמונת רסטר
 	Raster Image Reference...	הפניית תמונת רסטר...

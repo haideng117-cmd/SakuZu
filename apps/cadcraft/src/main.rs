@@ -399,9 +399,9 @@ fn window_options(restoring: bool, stencil: u8, frame: Option<&cadcraft_ui_egui:
 const WINDOW_KEY: &str = "window";
 
 #[cfg(target_os = "macos")]
-const APP_ICON_PNG: &[u8] = include_bytes!("../../../assets/app-icon/cadcraft-macos-512.png");
+const APP_ICON_PNG: &[u8] = include_bytes!("../../../assets/app-icon/sakuzu-macos-512.png");
 #[cfg(not(target_os = "macos"))]
-const APP_ICON_PNG: &[u8] = include_bytes!("../../../assets/app-icon/cadcraft-256.png");
+const APP_ICON_PNG: &[u8] = include_bytes!("../../../assets/app-icon/sakuzu-256.png");
 
 fn app_icon() -> Option<egui::IconData> {
     eframe::icon_data::from_png_bytes(APP_ICON_PNG).map_err(|e| log::warn!("app icon: {e}")).ok()
@@ -414,13 +414,13 @@ fn built_version() -> &'static str {
 
 /// The stable line, exactly what clap prints for `--version`: `cadcraft <workspace version>`.
 fn version_string() -> String {
-    format!("cadcraft {}", cadcraft_engine::build_version())
+    format!("sakuzu {}", cadcraft_engine::build_version())
 }
 
 /// The Nightly identity line every nightly script checks: `<App> <version> (nightly-v1)`, with the
 /// prepared nightly version embedded at build time. The app name never gains a "Nightly".
 fn nightly_version_line() -> String {
-    format!("CADCraft {}", build_flavor::version(build_flavor::BuildFlavor::NightlyV1, built_version()))
+    format!("SakuZu {}", build_flavor::version(build_flavor::BuildFlavor::NightlyV1, built_version()))
 }
 
 /// The identity this build reports in its log: the Nightly line on that channel, stable's otherwise.
@@ -884,7 +884,7 @@ mod tests {
     #[test]
     fn the_version_lines_name_the_app_and_its_channel() {
         let nightly = nightly_version_line();
-        assert_eq!(nightly, format!("CADCraft {} (nightly-v1)", super::built_version()));
+        assert_eq!(nightly, format!("SakuZu {} (nightly-v1)", super::built_version()));
         assert!(!nightly.contains("Nightly "), "the version line must not rename the app: {nightly}");
         assert_eq!(version_string(), format!("cadcraft {}", cadcraft_engine::build_version()));
     }

@@ -1,12 +1,16 @@
 [package]
 name = "cadcraft"
-description = "CADCraft desktop app"
+description = "SakuZu desktop app"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version = "1.95"
 publish = false
-default-run = "cadcraft"
+default-run = "sakuzu"
+
+[[bin]]
+name = "sakuzu"
+path = "src/main.rs"
 
 [lints]
 workspace = true
