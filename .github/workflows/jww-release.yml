@@ -26,17 +26,17 @@ jobs:
         include:
           - label: windows-x86_64
             os: windows-latest
-            asset: cadcraft-jww-windows-x86_64.zip
+            asset: SakuZu-windows-x86_64.zip
             kind: windows
             optional: false
           - label: macos-arm64
             os: macos-latest
-            asset: cadcraft-jww-macos-arm64.zip
+            asset: SakuZu-macos-arm64.zip
             kind: macos
             optional: false
           - label: macos-x86_64
             os: macos-15-intel
-            asset: cadcraft-jww-macos-x86_64.zip
+            asset: SakuZu-macos-x86_64.zip
             kind: macos
             optional: true
 
@@ -55,9 +55,11 @@ jobs:
         shell: pwsh
         run: |
           cargo build --release --bin cadcraft --bin cadcraft-cli
-          New-Item -ItemType Directory -Force -Path dist, staging | Out-Null
+          New-Item -ItemType Directory -Force -Path dist, staging, staging/tools | Out-Null
           Copy-Item target/release/cadcraft.exe staging/
           Copy-Item target/release/cadcraft-cli.exe staging/
+          Copy-Item tools/*.py staging/tools/
+          Copy-Item LICENSE-MIT, LICENSE-APACHE, NOTICE staging/
           Compress-Archive -Path staging/* -DestinationPath "dist/${{ matrix.asset }}" -Force
 
       - name: Build macOS app bundle and CLI
@@ -92,6 +94,9 @@ jobs:
           cp target/release/cadcraft-cli staging/cadcraft-cli
           chmod +x staging/cadcraft-cli
           codesign --force --sign - staging/cadcraft-cli
+          mkdir -p staging/tools
+          cp tools/*.py staging/tools/
+          cp LICENSE-MIT LICENSE-APACHE NOTICE staging/
 
           ditto -c -k --sequesterRsrc staging "dist/${{ matrix.asset }}"
 
@@ -110,6 +115,9 @@ jobs:
       contents: write
 
     steps:
+      - name: Checkout installer scripts
+        uses: actions/checkout@v4
+
       - name: Download built archives
         uses: actions/download-artifact@v4
         with:
@@ -120,6 +128,8 @@ jobs:
         run: |
           set -euo pipefail
           ls -lh release-assets/*/*.zip
+          cp packaging/installer/SakuZu-Setup.bat release-assets/
+          cp packaging/installer/install.sh release-assets/
 
       - name: Create or update GitHub Release
         shell: bash
@@ -133,30 +143,31 @@ jobs:
           fi
 
           cat <<'EOF' > release_notes.md
-          CADCraft の JWW（Jw_cad）読込・書出対応フォークのビルド済みバイナリです。
+          SakuZu（JWW 読込・書出対応 ＆ AI 補助ツール同梱版）のリリースです。
 
-          ## 主な対応機能・修正点
+          ## 主な対応機能
           - **JWW 直接入出力 & 文字精度**: 文字サイズ `em ↔ cap_height` 換算、`justify`（中央・右揃え等）および `MText` `attach` 位置補正
-          - **JWW 用紙サイズ・SXF線幅の適正化**: JWWヘッダの用紙サイズ（`A0`〜`A4`・`2A`〜`5A`）保持、SXF対応拡張線色（`100..=356`）・要素線幅の `1/100mm` 適正読込、別用紙サイズ出力時の線幅自動比例スケーリング
+          - **JWW 用紙サイズ・SXF線幅の適正化**: JWWヘッダの用紙サイズ（`A0`〜`A4`・`2A`〜`5A`）保持、SXF対応拡張線色・要素線幅の `1/100mm` 適正読込、別用紙サイズ出力時の線幅自動比例スケーリング
           - **高速バッチ実行 (`execute_batch`)**: MCP / ライブ制御プロトコルでの複数コマンド一括実行（1回のUndo・再描画に統合）
+          - **AI 補助ツール群 (`tools/`) 同梱**: `cad_builder.py` / `cad_lint.py` / `cad_autolayer.py` / `cad_helper.py`
+
+          ## かんたん導入（ダウンローダー実行）
+          - **Windows**: `SakuZu-Setup.bat` をダウンロードしてダブルクリック（または PowerShell で `irm https://raw.githubusercontent.com/haideng117-cmd/SakuZu/feat/jww-support/packaging/installer/install.ps1 | iex`）
+          - **macOS**: ターミナルで `curl -fsSL https://raw.githubusercontent.com/haideng117-cmd/SakuZu/feat/jww-support/packaging/installer/install.sh | bash`
 
           ## 含まれるファイル
-          - **Windows (x64)**: `cadcraft-jww-windows-x86_64.zip`（`cadcraft.exe` / `cadcraft-cli.exe`）
-          - **macOS (Apple Silicon / M1〜M4)**: `cadcraft-jww-macos-arm64.zip`（`CADCraft.app` / `cadcraft-cli`）
-          - **macOS (Intel)**: `cadcraft-jww-macos-x86_64.zip`（ビルド成功時に添付）
-
-          ## クイック導入（共通）
-          1. OS に合った zip を展開し、任意の場所へ配置（macOS は `CADCraft.app` を `/Applications` へコピーし、初回のみ `xattr -cr /Applications/CADCraft.app` を実行）
-          2. ライブ連携用環境変数 `CADCRAFT_CONTROL_PORT=7979` を設定
-          3. Antigravity の `mcp_config.json` に `cadcraft` と `cadcraft-live` を登録
+          - **Windows (x64)**: `SakuZu-windows-x86_64.zip`（本体・CLI・`tools/`・ライセンス文書）
+          - **macOS (Apple Silicon / M1〜M4)**: `SakuZu-macos-arm64.zip`（アプリ・CLI・`tools/`・ライセンス文書）
+          - **macOS (Intel)**: `SakuZu-macos-x86_64.zip`（ビルド成功時に添付）
           EOF
 
+          ASSETS=(release-assets/*/*.zip release-assets/SakuZu-Setup.bat release-assets/install.sh)
           if gh release view "${TAG_NAME}" -R "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
-            gh release upload "${TAG_NAME}" release-assets/*/*.zip -R "${GITHUB_REPOSITORY}" --clobber
+            gh release upload "${TAG_NAME}" "${ASSETS[@]}" -R "${GITHUB_REPOSITORY}" --clobber
             gh release edit "${TAG_NAME}" -R "${GITHUB_REPOSITORY}" --notes-file release_notes.md
           else
-            gh release create "${TAG_NAME}" release-assets/*/*.zip \
+            gh release create "${TAG_NAME}" "${ASSETS[@]}" \
               -R "${GITHUB_REPOSITORY}" \
-              --title "CADCraft JWW対応版 (${TAG_NAME})" \
+              --title "SakuZu (${TAG_NAME})" \
               --notes-file release_notes.md
           fi
