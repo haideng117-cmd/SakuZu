@@ -61,7 +61,8 @@ if (-not [Environment]::GetEnvironmentVariable("CADCRAFT_CONTROL_PORT", "User"))
 }
 
 # Create Desktop shortcut
-$exePath = Join-Path $InstallDir "cadcraft.exe"
+$exePath = Join-Path $InstallDir "sakuzu.exe"
+if (-not (Test-Path $exePath)) { $exePath = Join-Path $InstallDir "cadcraft.exe" }
 if (Test-Path $exePath) {
   $desktop = [Environment]::GetFolderPath("Desktop")
   $lnkPath = Join-Path $desktop "SakuZu.lnk"

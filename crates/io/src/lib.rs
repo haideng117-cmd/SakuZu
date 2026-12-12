@@ -21,6 +21,8 @@ mod dxf_write;
 mod dxf_xref;
 mod jww_read;
 mod jww_write;
+mod sfc_read;
+mod sfc_write;
 pub mod pdf;
 pub mod pdf_read;
 pub mod plotter;
@@ -114,8 +116,12 @@ pub(crate) fn read_source(bytes: &[u8], name: &Path) -> Result<(Drawing, Option<
     if ezjww_core::is_jww_signature(bytes) {
         return Ok((jww_read::read(bytes)?, None));
     }
+    if sfc_read::is_sfc_signature(bytes) {
+        return Ok((sfc_read::read(bytes)?, None));
+    }
     let d = match (Format::from_path(name), ext(name).as_str()) {
         (Some(Format::Jww), _) => jww_read::read(bytes),
+        (Some(Format::Sfc), _) => sfc_read::read(bytes),
         (Some(Format::Svg | Format::Svgz), _) => svg_read::read(bytes),
         (Some(Format::Dxf), _) => dxf_read::read(bytes),
         (_, e) if bytes.len() > 4 => dxf_read::read(bytes).map_err(|_| IoError::Unsupported(e.to_string())),
@@ -210,6 +216,7 @@ pub fn write_framed_noted(d: &Drawing, name: impl AsRef<Path>, window: Option<Bo
     let (bytes, notes) = match format {
         Some(Format::Dxf | Format::Dwg) => (write_with(d, name, &SaveOptions::default())?, Vec::new()),
         Some(Format::Jww) => jww_write::write_noted(d)?,
+        Some(Format::Sfc) => sfc_write::write_noted(d)?,
         Some(Format::Svg) => {
             let (svg, undashed) = svg::export_window_noted(d, &Space::Model, window);
             (svg.into_bytes(), undashed_note(undashed).into_iter().collect())
@@ -305,6 +312,10 @@ pub fn read_dxf(bytes: &[u8]) -> Result<Drawing> {
 pub fn read_jww(bytes: &[u8]) -> Result<Drawing> {
     jww_read::read(bytes)
 }
+/// Read an SXF Level 2 (`.sfc`) drawing into a metric CADCraft drawing.
+pub fn read_sfc(bytes: &[u8]) -> Result<Drawing> {
+    sfc_read::read(bytes)
+}
 /// The drawing as R2000 ASCII DXF, whatever its own version ([`write_with`] chooses one).
 pub fn write_dxf(d: &Drawing) -> String {
     dxf_write::write(d)
@@ -312,6 +323,10 @@ pub fn write_dxf(d: &Drawing) -> String {
 /// Export a drawing to version-700 JWW bytes, along with any conversion warnings.
 pub fn write_jww_noted(d: &Drawing) -> Result<(Vec<u8>, Vec<String>)> {
     jww_write::write_noted(d)
+}
+/// Export a drawing to SXF Level 2 (`.sfc`) bytes, along with any conversion warnings.
+pub fn write_sfc_noted(d: &Drawing) -> Result<(Vec<u8>, Vec<String>)> {
+    sfc_write::write_noted(d)
 }
 
 /// Regions, written as closed polylines.

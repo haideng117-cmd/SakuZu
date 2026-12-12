@@ -9,6 +9,8 @@ pub enum Format {
     Dwt,
     /// Jw_cad drawing format.
     Jww,
+    /// SXF Level 2 feature-mode drawing format (`.sfc`).
+    Sfc,
     Svg,
     /// Gzip-compressed SVG.
     Svgz,
@@ -17,10 +19,10 @@ pub enum Format {
 }
 
 impl Format {
-    /// The formats a drawing can be read from by name. DXF, DWG and JWW are also recognised by content.
-    pub const READ: &'static [Format] = &[Format::Dxf, Format::Dwg, Format::Jww, Format::Svg, Format::Svgz];
+    /// The formats a drawing can be read from by name. DXF, DWG, JWW and SFC are also recognised by content.
+    pub const READ: &'static [Format] = &[Format::Dxf, Format::Dwg, Format::Jww, Format::Sfc, Format::Svg, Format::Svgz];
     /// The formats a drawing can be written to.
-    pub const WRITE: &'static [Format] = &[Format::Dxf, Format::Dwg, Format::Dwt, Format::Jww, Format::Svg, Format::Png, Format::Pdf];
+    pub const WRITE: &'static [Format] = &[Format::Dxf, Format::Dwg, Format::Dwt, Format::Jww, Format::Sfc, Format::Svg, Format::Png, Format::Pdf];
 
     /// The format `path`'s extension names. A name without an extension is DXF; an unknown
     /// extension is `None`.
@@ -31,6 +33,7 @@ impl Format {
             "dwg" => Format::Dwg,
             "dwt" => Format::Dwt,
             "jww" => Format::Jww,
+            "sfc" => Format::Sfc,
             "svg" => Format::Svg,
             "svgz" => Format::Svgz,
             "png" => Format::Png,
@@ -46,6 +49,7 @@ impl Format {
             Format::Dwg => "dwg",
             Format::Dwt => "dwt",
             Format::Jww => "jww",
+            Format::Sfc => "sfc",
             Format::Svg => "svg",
             Format::Svgz => "svgz",
             Format::Png => "png",
@@ -80,7 +84,7 @@ mod tests {
 
     #[test]
     fn from_path_by_extension() {
-        for f in [Format::Dxf, Format::Dwg, Format::Dwt, Format::Jww, Format::Svg, Format::Svgz, Format::Png, Format::Pdf] {
+        for f in [Format::Dxf, Format::Dwg, Format::Dwt, Format::Jww, Format::Sfc, Format::Svg, Format::Svgz, Format::Png, Format::Pdf] {
             assert_eq!(Format::from_path(format!("a/b.{}", f.extension())), Some(f));
             assert_eq!(Format::from_path(format!("B.{}", f.extension().to_ascii_uppercase())), Some(f));
         }

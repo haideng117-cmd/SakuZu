@@ -102,6 +102,7 @@ mod region_roundtrip;
 mod render_settings_version;
 mod roundtrip;
 mod roundtrip_audit;
+mod sfc;
 mod skipped_records;
 mod sortents;
 mod spline_fit_data;

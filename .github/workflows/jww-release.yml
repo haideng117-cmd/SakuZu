@@ -54,9 +54,9 @@ jobs:
         if: matrix.kind == 'windows'
         shell: pwsh
         run: |
-          cargo build --release --bin cadcraft --bin cadcraft-cli
+          cargo build --release --bin sakuzu --bin cadcraft-cli
           New-Item -ItemType Directory -Force -Path dist, staging, staging/tools | Out-Null
-          Copy-Item target/release/cadcraft.exe staging/
+          Copy-Item target/release/sakuzu.exe staging/
           Copy-Item target/release/cadcraft-cli.exe staging/
           Copy-Item tools/*.py staging/tools/
           Copy-Item LICENSE-MIT, LICENSE-APACHE, NOTICE staging/
@@ -69,7 +69,7 @@ jobs:
           MACOSX_DEPLOYMENT_TARGET: "11.0"
         run: |
           set -euo pipefail
-          cargo build --release --bin cadcraft --bin cadcraft-cli
+          cargo build --release --bin sakuzu --bin cadcraft-cli
 
           TAG_NAME="${GITHUB_REF_NAME}"
           if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
@@ -79,7 +79,7 @@ jobs:
           SHORT_SHA="${GITHUB_SHA:0:8}"
 
           mkdir -p dist staging/CADCraft.app/Contents/MacOS staging/CADCraft.app/Contents/Resources
-          cp target/release/cadcraft staging/CADCraft.app/Contents/MacOS/CADCraft
+          cp target/release/sakuzu staging/CADCraft.app/Contents/MacOS/CADCraft
           cp target/release/cadcraft-cli staging/CADCraft.app/Contents/MacOS/cadcraft-cli
           cp assets/app-icon/cadcraft.icns staging/CADCraft.app/Contents/Resources/CADCraft.icns
 
